@@ -524,10 +524,10 @@ export default function App() {
             <p className="hint">
               L’écran <code>#{onglet}</code> appartient à un module éteint ici : il n’apparaît pas
               dans le menu et ses données ne sont pas accessibles.
-              {estAdmin ? ' Vous pouvez l’activer depuis la page des modules.' : ' Demandez à la personne qui administre l’établissement de l’activer.'}
+              {estAdmin ? ' Vous pouvez l’activer dans Paramètres › Modules en service.' : ' Demandez à la personne qui administre l’établissement de l’activer.'}
             </p>
-            <button className="btn" type="button" onClick={() => naviguer(estAdmin ? 'modules' : 'caisse')}>
-              {estAdmin ? 'Voir les modules' : 'Aller à la caisse'}
+            <button className="btn" type="button" onClick={() => (estAdmin ? allerA('parametres', { sousOnglet: 'capacites' }) : naviguer('caisse'))}>
+              {estAdmin ? 'Ouvrir Modules en service' : 'Aller à la caisse'}
             </button>
           </div>
         </div>
