@@ -1,6 +1,6 @@
 # Spec — cq0-porteur-droit-acces
 
-**Statut :** en revue (CP-1)
+**Statut :** validée (CP-1, Maxime, 29/11/2026)
 **Auteur :** Claude Code, pour Maxime
 **Date :** 2026-11-29
 **Issue :** #364 (option D3-B de la PR #356)
@@ -108,8 +108,7 @@ masqué si le module contrôle d'accès est éteint ; actions masquées sans le 
 
 ## Points UNVERIFIED (bloquants pour CP-1)
 
-- [x] Aucun. Les droits proposés pour G-6 (`acces.appairer` + `crm.modifier`) sont à confirmer au
-  CP-1.
+- [x] Aucun. Les droits de G-6 (`acces.appairer` + `crm.modifier`) sont confirmés au CP-1.
 
 ## Critères d'acceptation
 
