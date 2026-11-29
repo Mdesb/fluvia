@@ -76,17 +76,7 @@ final class ClientCardsAdapter implements ClientCardsInterface
             return [];
         }
 
-        $pairings = [];
-        /** @var list<Appairage> $active */
-        $active = $this->em->createQuery(
-            'SELECT a, s FROM ' . Appairage::class . ' a INNER JOIN a.support s WHERE a.actif = true AND a.droit IN ('
-            . 'SELECT d.id FROM ' . DroitAcces::class . ' d WHERE IDENTITY(d.holder) = :client) ORDER BY a.dateAppairage ASC',
-        )
-            ->setParameter('client', $client->getId(), 'uuid')
-            ->getResult();
-        foreach ($active as $pairing) {
-            $pairings[(string) $pairing->getDroit()?->getId()] = $pairing;
-        }
+        $pairings = $this->activePairings($client);
 
         $products = $this->productLabels($client, $rights);
         $now = new \DateTimeImmutable();
@@ -97,14 +87,7 @@ final class ClientCardsAdapter implements ClientCardsInterface
             $support = $pairing?->getSupport();
             $establishment = $readable[(string) $right->getEtablissement()?->getId()];
 
-            $state = match (true) {
-                $support?->getStatut() === StatutSupport::Bloque,
-                $right->getStatutProjection() === StatutProjectionDroit::Devalide => 'blocked',
-                $right->getFenetreFin() !== null && $right->getFenetreFin() < $now => 'expired',
-                // Une carte à entrées vidée n'ouvre plus rien : elle est échue, même dans sa fenêtre.
-                $right->getSourceType() === TypeDroitAcces::CarteQuota && $right->getCreditRestant() !== null && $right->getCreditRestant() <= 0 => 'expired',
-                default => 'active',
-            };
+            $state = $this->cardState($right, $support, $now);
 
             $views[] = new ClientCardView(
                 $support?->getIdentifiant(),
@@ -202,6 +185,69 @@ final class ClientCardsAdapter implements ClientCardsInterface
         $this->audit->enregistrer('acces.carte.detachee', 'DroitAcces', (string) $right->getId(), $establishment->getId())
             ->setValeurAvant(['holder' => (string) $client->getId()])
             ->setValeurApres(['holder' => null]);
+    }
+
+    public function exportFor(Client $client): array
+    {
+        /** @var list<DroitAcces> $rights */
+        $rights = $this->em->createQuery(
+            'SELECT d FROM ' . DroitAcces::class . ' d WHERE IDENTITY(d.holder) = :client',
+        )
+            ->setParameter('client', $client->getId(), 'uuid')
+            ->getResult();
+        if ($rights === []) {
+            return [];
+        }
+
+        $pairings = $this->activePairings($client);
+        $products = $this->productLabels($client, $rights);
+        $now = new \DateTimeImmutable();
+
+        $cards = [];
+        foreach ($rights as $right) {
+            $support = ($pairings[(string) $right->getId()] ?? null)?->getSupport();
+            // Aucun identifiant interne (droit, établissement) : c'est un document pour la personne.
+            $cards[] = [
+                'supportNumber' => $support?->getIdentifiant(),
+                'product' => $products[(string) $right->getProduitRef()] ?? null,
+                'establishment' => $right->getEtablissement()?->getNom(),
+                'validFrom' => $right->getFenetreDebut()?->format(DATE_ATOM),
+                'validUntil' => $right->getFenetreFin()?->format(DATE_ATOM),
+                'state' => $this->cardState($right, $support, $now),
+            ];
+        }
+
+        return $cards;
+    }
+
+    /** @return array<string, Appairage> appairage actif par identifiant de droit */
+    private function activePairings(Client $client): array
+    {
+        $pairings = [];
+        /** @var list<Appairage> $active */
+        $active = $this->em->createQuery(
+            'SELECT a, s FROM ' . Appairage::class . ' a INNER JOIN a.support s WHERE a.actif = true AND a.droit IN ('
+            . 'SELECT d.id FROM ' . DroitAcces::class . ' d WHERE IDENTITY(d.holder) = :client) ORDER BY a.dateAppairage ASC',
+        )
+            ->setParameter('client', $client->getId(), 'uuid')
+            ->getResult();
+        foreach ($active as $pairing) {
+            $pairings[(string) $pairing->getDroit()?->getId()] = $pairing;
+        }
+
+        return $pairings;
+    }
+
+    private function cardState(DroitAcces $right, ?Support $support, \DateTimeImmutable $now): string
+    {
+        return match (true) {
+            $support?->getStatut() === StatutSupport::Bloque,
+            $right->getStatutProjection() === StatutProjectionDroit::Devalide => 'blocked',
+            $right->getFenetreFin() !== null && $right->getFenetreFin() < $now => 'expired',
+            // Une carte à entrées vidée n'ouvre plus rien : elle est échue, même dans sa fenêtre.
+            $right->getSourceType() === TypeDroitAcces::CarteQuota && $right->getCreditRestant() !== null && $right->getCreditRestant() <= 0 => 'expired',
+            default => 'active',
+        };
     }
 
     /** @param list<string> $actions toutes requises sur l'établissement, dans le groupe du client */

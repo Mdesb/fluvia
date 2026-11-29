@@ -39,4 +39,13 @@ interface ClientCardsInterface
      * Persiste l'audit sans flusher : l'appelant flushe.
      */
     public function detach(Client $client, string $rightId, Utilisateur $user): void;
+
+    /**
+     * Toutes les cartes dont ce client est porteur, SANS filtre par établissement : c'est le droit
+     * d'accès de la personne (export RGPD, D-11). Chaque carte : supportNumber, product, establishment
+     * (libellé), validFrom, validUntil (ISO 8601 ou null), state. Aucun identifiant interne de droit.
+     *
+     * @return list<array{supportNumber: ?string, product: ?string, establishment: ?string, validFrom: ?string, validUntil: ?string, state: string}>
+     */
+    public function exportFor(Client $client): array;
 }
