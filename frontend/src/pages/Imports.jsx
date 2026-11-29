@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, membres } from '../api/client.js'
 import { aLeDroit } from '../api/droits.js'
 import Modal from '../components/Modal.jsx'
+import { formatImportWarnings } from '../api/importWarnings.js'
 
 /**
  * REPRISE INITIALE (App\Import) — quatre routes serveur, aucun écran jusqu'ici.
@@ -135,7 +136,9 @@ export default function Imports({ etabActif, droits = [] }) {
       })
       const nbErreurs = lot.errors ? Object.keys(lot.errors).length : 0
       if (lot.status === 'validated') {
+        setDetail(null)
         setSucces(`« ${fichier.name} » validé : ${lot.rowCount} ligne${lot.rowCount > 1 ? 's' : ''} prête${lot.rowCount > 1 ? 's' : ''} à appliquer.`)
+        if (formatImportWarnings(lot.warnings).length > 0) setDetail(lot)
       } else {
         // Un rejet n'est PAS une erreur d'appel : on le montre comme un verdict, avec le détail à
         // portée de clic, pas comme une panne.
@@ -259,6 +262,7 @@ export default function Imports({ etabActif, droits = [] }) {
         <p className="hint">
           Colonnes attendues ({libelleType(type)}) : {COLONNES[type]}.
           {type !== 'customers' && ' Le produit doit ouvrir au moins une zone d’accès de cet établissement, sinon la carte serait refusée au tourniquet.'}
+          {(type === 'subscribers' || type === 'card_credits') && ' Importez d’abord vos clients : une référence client introuvable n’empêche pas la reprise, la carte est reprise au porteur et la ligne signalée.'}
           {type === 'card_credits' && ' Saisissez le total d’entrées restantes annoncé par l’ancien logiciel : au moindre écart, le fichier est refusé.'}
         </p>
       )}
@@ -295,6 +299,7 @@ export default function Imports({ etabActif, droits = [] }) {
               <tbody>
                 {visibles.map((lot) => {
                   const nbErreurs = lot.errors ? Object.keys(lot.errors).length : 0
+                  const nbAvertissements = formatImportWarnings(lot.warnings).length
                   return (
                     <tr key={lot.id}>
                       <td><span className="nm">{lot.fileName || '—'}</span></td>
@@ -311,6 +316,15 @@ export default function Imports({ etabActif, droits = [] }) {
                               onClick={() => voirDetail(lot)}
                             >
                               {nbErreurs} erreur{nbErreurs > 1 ? 's' : ''}
+                            </button>
+                          )}
+                          {nbErreurs === 0 && nbAvertissements > 0 && (
+                            <button
+                              className="btn ghost sm"
+                              type="button"
+                              onClick={() => voirDetail(lot)}
+                            >
+                              {nbAvertissements} avertissement{nbAvertissements > 1 ? 's' : ''}
                             </button>
                           )}
                           {lot.status === 'validated' && peutAppliquer && (
@@ -358,8 +372,22 @@ export default function Imports({ etabActif, droits = [] }) {
  */
 function DetailErreurs({ lot, onFermer }) {
   const lignes = lot?.errors ? Object.entries(lot.errors) : []
+  const avertissements = formatImportWarnings(lot?.warnings)
   return (
-    <Modal open={!!lot} onClose={onFermer} titre={lot ? `Erreurs — ${lot.fileName || 'import'}` : ''} taille="md">
+    <Modal open={!!lot} onClose={onFermer} titre={lot ? `Rapport — ${lot.fileName || 'import'}` : ''} taille="md">
+      {avertissements.length > 0 && (
+        <div className="banner banner-warn" role="status">
+          <strong>
+            {avertissements.length} avertissement{avertissements.length > 1 ? 's' : ''} : le lot reste applicable.
+          </strong>
+          {/* Le serveur écrit déjà « ligne N : … » dans le message. */}
+          <ul>
+            {avertissements.map(({ line, message }) => (
+              <li key={line}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {lignes.length === 0 ? (
         <div className="sub">Ce lot ne porte aucune erreur.</div>
       ) : (
