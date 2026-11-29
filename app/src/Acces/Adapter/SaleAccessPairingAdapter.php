@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Acces\Adapter;
 
 use App\Acces\Entity\Appairage;
+use App\Acces\Entity\DroitAcces;
 use App\Acces\Entity\Support;
 use App\Acces\Enum\ModeAppairage;
 use App\Acces\Enum\TypeSupport as TypeSupportAcces;
 use App\Acces\Port\ProjectionDroitInterface;
 use App\Acces\Service\AppairageHandler;
+use App\Crm\Entity\Client;
 use App\Vente\Entity\BilletSupport;
 use App\Vente\Enum\StatutAppairage;
 use App\Vente\Enum\TypeSupport as TypeSupportVente;
@@ -173,6 +175,11 @@ final class SaleAccessPairingAdapter implements AppairageAccesInterface
                     ModeAppairage::Caisse,
                     $establishment,
                 );
+                // Le porteur n'est posé qu'à la PREMIÈRE projection d'un billet, une fois l'appairage
+                // réussi (revue, étapes 6-7) : une recharge ne doit pas re-rattacher une carte
+                // détachée à la main, ni donner au payeur d'une recharge une carte qui n'est pas la
+                // sienne ; un appairage raté ne laisse pas de droit orphelin rattaché à une fiche.
+                $this->linkHolder($support, $right);
             }
         } catch (\Throwable $e) {
             // ⚠ UN ÉCHEC ICI NE DOIT PAS ANNULER LA VENTE. `appairer()` est appelé DANS la
@@ -194,6 +201,47 @@ final class SaleAccessPairingAdapter implements AppairageAccesInterface
         $support->setStatutAppairage(StatutAppairage::Actif);
 
         return true;
+    }
+
+    /**
+     * CQ-0 (G-4) : une vente identifiée pose la fiche client comme porteur du droit projeté.
+     *
+     * ⚠ UN PORTEUR RATÉ NE BLOQUE JAMAIS LA VENTE. Le porteur est une commodité de lecture (« les
+     * cartes de ce client ») ; l'encaissement est déjà accepté et le billet doit être remis. Toute
+     * refus de l'entité est donc avalé ici, journalisé sans nom, et ne touche pas au statut d'appairage.
+     *
+     * On ne pose rien si un porteur existe déjà : une re-projection (recharge) ne doit pas écraser
+     * un rattachement fait à la main depuis. Un client d'un autre groupe est refusé par l'entité
+     * (`DroitAcces::setHolder`, D-2) : la vente passe, sans porteur.
+     */
+    private function linkHolder(BilletSupport $support, DroitAcces $right): void
+    {
+        try {
+            $clientId = $support->getVente()?->getClient();
+            if ($clientId === null || $right->getHolder() !== null) {
+                return;
+            }
+
+            $client = $this->em->getRepository(Client::class)->find($clientId);
+            if (!$client instanceof Client) {
+                $this->logger->warning('Porteur non posé à la vente : fiche client introuvable.', [
+                    'droit' => (string) $right->getId(),
+                    'client' => (string) $clientId,
+                ]);
+
+                return;
+            }
+
+            $right->setHolder($client);
+        } catch (\LogicException $e) {
+            // Seuls les refus de l'entité (autre groupe, groupe inconnu — DomainException hérite de
+            // LogicException) sont avalés. Une erreur de base n'est pas « un porteur raté » : la
+            // masquer laisserait la vente continuer sur un EntityManager fermé (revue sécurité).
+            $this->logger->warning('Porteur non posé à la vente : la vente continue sans porteur.', [
+                'droit' => (string) $right->getId(),
+                'raison' => $e::class,
+            ]);
+        }
     }
 
     public function invalider(BilletSupport $support): void
