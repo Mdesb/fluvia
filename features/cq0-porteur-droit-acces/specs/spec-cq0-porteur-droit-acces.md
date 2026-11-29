@@ -37,7 +37,8 @@ Arbitrages de Maxime (29/11/2026) :
   - vide ou absente → carte au porteur ;
   - renseignée et trouvée parmi les clients **du groupe** de l'établissement du lot (par
     `Client.externalRef`, unique par groupe) → carte rattachée ;
-  - renseignée et introuvable (jamais reprise, ou anonymisée) → la carte est **quand même
+  - renseignée et introuvable ou ambiguë dans le groupe (jamais reprise, anonymisée ou fusionnée,
+    ou désignant plusieurs clients du groupe — E1) → la carte est **quand même
     importée, au porteur**, et la ligne est **signalée en avertissement** dans le rapport de
     validation et après application. L'avertissement ne bloque ni la validation ni l'application.
     Le message ne dit rien d'un client d'un autre groupe.
@@ -66,6 +67,36 @@ Arbitrages de Maxime (29/11/2026) :
 - **G-9 — Rien ne sort.** Le porteur n'est exposé ni au terminal (snapshot), ni à l'API partenaire,
   ni dans les passages ; ajouter ou retirer un porteur ne change aucune décision d'accès et ne fait
   pas avancer la version de projection des terminaux.
+
+## Ajustements découverts en construction (rétropropagation du 29/11/2026)
+
+Validés par Maxime à la vérification spec ↔ code. Ils complètent les objectifs ci-dessus.
+
+- **E1 (G-2)** — Le message d'avertissement est « ligne N : client REF introuvable ou ambigu dans le
+  groupe, carte reprise au porteur ».
+- **E2 (G-2)** — La référence se résout par `Client.externalRef` **ou**, pour un client repris par un
+  lot `customers`, par la clé d'origine conservée dans `ImportedEntityRef`, cherchée dans tous les
+  établissements du groupe du lot. VERIFIED : `CustomerRowImporter` ne pose pas `Client.externalRef`.
+  Une clé qui désigne deux clients différents du groupe est ambiguë et ne rattache personne.
+- **E3 (G-4)** — Le porteur est posé à la **première** projection du billet, une fois l'appairage
+  réussi. Une recharge ne le pose pas de nouveau : elle ne ré-attache pas une carte détachée à la main
+  et ne donne pas au payeur d'une recharge une carte qui n'est pas la sienne. Un refus de l'entité
+  (client d'un autre groupe) ne bloque jamais la vente.
+- **E4 (G-6)** — Rattacher une carte à une fiche anonymisée ou fusionnée est refusé (422). Rattacher
+  de nouveau la même carte au même client est idempotent (200, un seul audit).
+- **E5 (G-7)** — Le porteur n'est retrouvé par n° de carte que si l'appelant a `acces.lire` sur
+  l'établissement du droit ; sinon la recherche retombe sur la vente d'origine, sans rien dire de la
+  carte. Un appairage révoqué ne désigne plus personne. `rattacher-support` répond 404, comme pour un
+  support inconnu, quand le client trouvé est hors du groupe de la fiche.
+- **E6 (G-4)** — Les cartes et bracelets physiques vendus ne créent pas de droit à la vente : aucun
+  porteur n'est posé à ce moment ; le rattachement manuel (G-6) les relie.
+- **E7 (G-6)** — Rattacher exige `crm.modifier`, `acces.appairer` **et** `acces.lire` sur
+  l'établissement de la carte, et une carte à l'appairage actif ; détacher exige `crm.modifier` et
+  `acces.appairer`.
+- **E8 (G-3)** — Le message du 409 ne nomme ni la carte ni son établissement ; il dit d'annuler
+  d'abord les lots de cartes concernés.
+- **E9 (G-2)** — Les avertissements sont recalculés à l'application ; le lot garde ceux de l'instant
+  d'application.
 
 ## Hors périmètre
 
@@ -108,7 +139,7 @@ masqué si le module contrôle d'accès est éteint ; actions masquées sans le 
 
 ## Points UNVERIFIED (bloquants pour CP-1)
 
-- [x] Aucun. Les droits de G-6 (`acces.appairer` + `crm.modifier`) sont confirmés au CP-1.
+- [x] Aucun. Les droits de G-6 (`acces.appairer` + `crm.modifier`) sont confirmés au CP-1 ; voir E7.
 
 ## Critères d'acceptation
 
