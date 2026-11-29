@@ -8,7 +8,7 @@ import RegiesRecettes from '../components/RegiesRecettes.jsx'
 import TopologieAcces from './TopologieAcces.jsx'
 import PlanningOuvertureSection from '../components/PlanningOuvertureSection.jsx'
 import Modal from '../components/Modal.jsx'
-import { CONNECTEURS_TPE, avecTerminal } from '../api/terminalSettings.js'
+import { CONNECTEURS_TPE, avecTerminal, sansPrefixeTerminal } from '../api/terminalSettings.js'
 import ReferentielEditable from '../components/ReferentielEditable.jsx'
 import TauxTvaLegaux from '../components/TauxTvaLegaux.jsx'
 import PretAVendre from '../components/PretAVendre.jsx'
@@ -408,12 +408,12 @@ function descripteurPointsDeVente(api, etabActif, moyens = [], regies = []) {
     // L'établissement n'est pas un champ du formulaire : il vient du contexte de travail, jamais
     // d'une saisie. Le proposer à choisir serait offrir de créer un point de vente chez quelqu'un
     // d'autre.
-    creer: (corps) => api.creerPointDeVente({ ...avecTerminal(corps), etablissement: `/api/etablissements/${etabActif}` }),
+    creer: (corps) => api.creerPointDeVente({ ...avecTerminal(corps), etablissement: `/api/etablissements/${etabActif}` }).catch(sansPrefixeTerminal),
     // Le réglage actuel est relu : ce que le formulaire ne montre pas (migration, paramètres d'un
     // connecteur) doit survivre à la modification (relecture D3).
     modifier: async (id, corps) => {
       const actuel = membres(await api.pointDeVentes()).find((p) => String(p.id) === String(id))
-      return api.majPointDeVente(id, avecTerminal(corps, actuel?.tpe))
+      return api.majPointDeVente(id, avecTerminal(corps, actuel?.tpe)).catch(sansPrefixeTerminal)
     },
     supprimer: null,
     champs: [

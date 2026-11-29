@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { canonicalTab } from './routeAliases.js'
 
 // L'ÉTAT D'UN ÉCRAN VIT DANS L'URL, ET LA TROISIÈME RAISON EST LA VRAIE.
 //
@@ -44,7 +45,7 @@ export function lireHash() {
   const brut = (typeof window === 'undefined' ? '' : window.location.hash || '').replace(/^#/, '')
   const [onglet, requete = ''] = brut.split('?')
   return {
-    onglet: decodeURIComponent(onglet || ''),
+    onglet: canonicalTab(decodeURIComponent(onglet || '')),
     params: Object.fromEntries(new URLSearchParams(requete)),
   }
 }
