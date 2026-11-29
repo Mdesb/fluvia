@@ -93,6 +93,7 @@ const DocumentationApi = lazy(() => import('./pages/DocumentationApi.jsx'))
 const Imports = lazy(() => import('./pages/Imports.jsx'))
 
 import { allerA, ecrireHash, lireHash } from './api/url.js'
+import { moduleAllowsEntry } from './components/moduleMenu.js'
 
 // Un compte est « administrateur » s'il porte l'un des droits d'administration du socle sur
 // l'établissement actif (matérialisés dans `me.droits`). Gouverne l'atterrissage sur le tableau
@@ -428,6 +429,7 @@ export default function App() {
   const capacites = me?.capacitesActives || []
   const droits = me?.droits || []
   const estAdmin = estAdministrateur(me)
+  const moduleEteint = !moduleAllowsEntry(onglet, me?.modulesActifs)
   // Lu a chaque rendu et non mis en etat : `BandeauSupport` efface le contexte quand le serveur a
   // referme l'acces, et cette lecture-ci doit suivre. Un etat local aurait garde « en mode
   // support » apres la fin, donc un selecteur toujours cache dans un onglet redevenu ordinaire.
@@ -511,6 +513,26 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* UN ÉCRAN DE MODULE ÉTEINT, ATTEINT PAR SON ADRESSE (#364). Le menu cache l'entrée, mais un
+          favori ou un lien reçu ouvrait l'écran quand même : chaque appel tombait sur la garde
+          serveur (404), et l'écran affichait un « Not Found » brut. On dit ce qui se passe à la
+          place. Ce n'est pas le contrôle — la garde serveur l'est — seulement l'explication. */}
+      {moduleEteint && (
+        <div className="view">
+          <div className="empty">
+            <b>Ce module n’est pas activé pour cet établissement.</b>
+            <p className="hint">
+              L’écran <code>#{onglet}</code> appartient à un module éteint ici : il n’apparaît pas
+              dans le menu et ses données ne sont pas accessibles.
+              {estAdmin ? ' Vous pouvez l’activer depuis la page des modules.' : ' Demandez à la personne qui administre l’établissement de l’activer.'}
+            </p>
+            <button className="btn" type="button" onClick={() => naviguer(estAdmin ? 'modules' : 'caisse')}>
+              {estAdmin ? 'Voir les modules' : 'Aller à la caisse'}
+            </button>
+          </div>
+        </div>
+      )}
+      {!moduleEteint && (
       <Suspense fallback={<div className="center" style={{ minHeight: 240 }}><div className="spinner" /></div>}>
       {onglet === 'dashboard' && estAdmin && (
         <Dashboard etabActif={etabActif} etablissements={etablissements} droits={droits} onNav={naviguer} />
@@ -580,6 +602,7 @@ export default function App() {
         <Parametres etabActif={etabActif} etablissements={etablissements} droits={droits} onCapacitesChangees={rechargerMe} estEditeur={me?.estEditeur === true} me={me} envoiCourriel={me?.envoiCourrielBranche === true} />
       )}
       </Suspense>
+      )}
       </FrontiereErreur>
     </AppShell>
   )
