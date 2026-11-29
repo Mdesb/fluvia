@@ -137,6 +137,8 @@ services:
     App\Vente\Port\PorteMonnaieVirtuelInterface: '@App\Crm\Adapter\PorteMonnaieVirtuelAdapter'
     # Recherche client par n° de support/carte (frontière M4, CA-1, §2.3 plan-crm.md).
     App\Vente\Port\RechercheSupportInterface: '@App\Vente\Adapter\RechercheSupportParSupport'
+    # Cartes d'un client (CQ-0, G-5) : Crm lit, Accès répond (D2).
+    App\Crm\Port\ClientCardsInterface: '@App\Acces\Adapter\ClientCardsAdapter'
     # Historique d'achats par client (frontière M4, fiche 360°, §2.4 plan-crm.md).
     App\Vente\Port\HistoriqueVenteInterface: '@App\Vente\Adapter\HistoriqueVenteParClient'
     # Le terminal SIMULÉ (connecteur « simule »), derrière le port — décoré en test (`BlockingTerminal`).
