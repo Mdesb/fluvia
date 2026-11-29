@@ -202,7 +202,10 @@ export default function App() {
   // pas d'adresse, et le premier retour sort de l'application au lieu d'y revenir. On la pose en
   // REMPLAÇANT (pas en empilant) : elle décrit où l'on est déjà.
   useEffect(() => {
-    if (!lireHash().onglet) ecrireHash(onglet, {})
+    // Une ancienne adresse (#assistance) est réécrite sous son nom réel (#support), sans empiler.
+    const demande = lireHash()
+    if (!demande.onglet) ecrireHash(onglet, {})
+    else if (window.location.hash.replace(/^#/, '').split('?')[0] !== demande.onglet) ecrireHash(demande.onglet, demande.params)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 

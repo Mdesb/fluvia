@@ -1,7 +1,7 @@
 // Clore un mois ou une année demande confirmation (#362). Lancer : `cd frontend && node --test src/api/periodClosing.test.js`.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CANCELLED, closePeriod, closingConfirmation, monthLabel } from './periodClosing.js'
+import { CANCELLED, closePeriod, closingConfirmation, monthLabel, periodLabel } from './periodClosing.js'
 
 // Un serveur qui note chaque appel, et une modale qui répond ce qu'on lui dit en gardant la question.
 function server() {
@@ -54,4 +54,23 @@ test('le mois se dit en toutes lettres, et une saisie inattendue n’est pas inv
   assert.equal(monthLabel('2026-12'), 'décembre 2026')
   assert.equal(monthLabel('2026-13'), '2026-13')
   assert.equal(monthLabel(''), '')
+})
+
+test('« le mois de » s’élide devant une voyelle : d’octobre, d’avril, d’août', () => {
+  assert.equal(periodLabel('monthly', '2026-10'), 'le mois d’octobre 2026')
+  assert.equal(periodLabel('monthly', '2026-04'), 'le mois d’avril 2026')
+  assert.equal(periodLabel('monthly', '2026-08'), 'le mois d’août 2026')
+  assert.equal(periodLabel('monthly', '2026-03'), 'le mois de mars 2026')
+  assert.equal(periodLabel('monthly', '2026-12'), 'le mois de décembre 2026')
+  assert.equal(periodLabel('annual', '2026'), 'l’année 2026')
+  assert.equal(closingConfirmation({ kind: 'monthly', period: '2026-08', pointOfSaleLabel: '' }).titre, 'Clore le mois d’août 2026 ?')
+  assert.equal(closingConfirmation({ kind: 'monthly', period: '2026-11', pointOfSaleLabel: '' }).titre, 'Clore le mois de novembre 2026 ?')
+})
+
+test('tous les mois : seuls avril, août et octobre s’élident', () => {
+  const elides = []
+  for (let m = 1; m <= 12; m += 1) {
+    if (periodLabel('monthly', `2026-${String(m).padStart(2, '0')}`).startsWith('le mois d’')) elides.push(m)
+  }
+  assert.deepEqual(elides, [4, 8, 10])
 })
