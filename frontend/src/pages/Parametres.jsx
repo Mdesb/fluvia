@@ -2338,6 +2338,7 @@ const EFFET_VISIBLE = {
   controle_acces: 'Fait apparaître « Supervision » et « Badges & terminaux » dans le menu.',
   reservation: 'Fait apparaître « Réservation » dans le menu.',
   boutique_en_ligne: 'Fait apparaître « Boutique en ligne » dans le menu.',
+  import: 'Fait apparaître « Reprise initiale » dans le menu.',
 }
 
 const CATEGORIES = {
