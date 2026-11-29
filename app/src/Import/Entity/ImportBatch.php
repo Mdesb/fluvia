@@ -152,6 +152,14 @@ class ImportBatch
     #[Groups(['import_batch:read'])]
     private ?array $errors = null;
 
+    /**
+     * @var array<int,string>|null ligne => message. Ne bloquent jamais le lot et ne changent pas son
+     *                             statut : ils signalent ce que la reprise fera autrement que le fichier ne le dit.
+     */
+    #[ORM\Column(nullable: true)]
+    #[Groups(['import_batch:read'])]
+    private ?array $warnings = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     #[Groups(['import_batch:read'])]
     private \DateTimeImmutable $createdAt;
@@ -306,6 +314,20 @@ class ImportBatch
     public function setErrors(?array $errors): self
     {
         $this->errors = $errors;
+
+        return $this;
+    }
+
+    /** @return array<int,string>|null */
+    public function getWarnings(): ?array
+    {
+        return $this->warnings;
+    }
+
+    /** @param array<int,string>|null $warnings */
+    public function setWarnings(?array $warnings): self
+    {
+        $this->warnings = $warnings;
 
         return $this;
     }
