@@ -80,7 +80,7 @@ Arbitrages de Maxime (29/11/2026) :
 
 **Reprise initiale.** Les colonnes attendues des deux types affichent `clientExternalRef
 (facultatif)`. Le rapport de validation sépare les **erreurs** (bloquantes, rouge) des
-**avertissements** (« ligne 12 : client CLI-0042 introuvable, carte reprise au porteur »). Après
+**avertissements** (« ligne 12 : client CLI-0042 introuvable ou ambigu dans le groupe, carte reprise au porteur »). Après
 application, le lot garde ses avertissements, consultables.
 
 **Fiche client.** Bloc « Cartes et titres » sous les abonnements : un tableau (n°, produit,

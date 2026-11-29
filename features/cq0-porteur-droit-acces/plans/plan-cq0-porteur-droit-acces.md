@@ -48,7 +48,7 @@ Le plan compte 13 étapes, chacune sous 400 lignes de code, et deux migrations �
   - les clients `Anonymise` et `Fusionne` sont écartés ;
   - le groupe est celui de l'établissement du lot.
 
-  Le message est le même, que la référence existe dans un autre groupe ou nulle part : « ligne N : client REF introuvable, carte reprise au porteur ».
+  Le message est le même, que la référence existe dans un autre groupe ou nulle part : « ligne N : client REF introuvable ou ambigu dans le groupe, carte reprise au porteur ».
 - **D-9. Recherche par carte.** `App\Acces\Adapter\CardHolderSupportSearch` implémente `RechercheSupportInterface`. Il suit la chaîne support → appairage actif → `DroitAcces.holder`, puis délègue à `RechercheSupportParSupport` s'il ne trouve rien. L'alias est dans `services.yaml`, sans `AsDecorator`.
 - **D-10. `RattacherSupportProcessor`.** Si l'autre client trouvé n'est pas du groupe de `$data`, la réponse est le même 404 que pour un support inconnu, et non plus un 422 qui servait de sonde entre groupes.
 - **D-11. Export RGPD.** Il donne toutes les cartes du client, sans filtre par établissement : c'est le droit d'accès de la personne. Il ne contient aucun identifiant interne de droit.

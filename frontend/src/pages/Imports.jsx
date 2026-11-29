@@ -36,8 +36,8 @@ const TYPES = [
 // aller-retour avec l'ancien logiciel.
 const COLONNES = {
   customers: 'externalRef ; type (physique ou morale) ; nom ; prenom ; email ; telephone ; dateNaissance…',
-  subscribers: 'externalRef ; supportIdentifiant (numéro de carte) ; produit (code du produit Fluvia) ; dateFin ; dateDebut (facultatif) ; typeSupport (RFID ou QR, facultatif)',
-  card_credits: 'externalRef ; supportIdentifiant (numéro de carte) ; produit (code d’une carte à entrées) ; creditRestant ; dateFin (facultatif) ; typeSupport (facultatif)',
+  subscribers: 'externalRef ; supportIdentifiant (numéro de carte) ; produit (code du produit Fluvia) ; dateFin ; dateDebut (facultatif) ; typeSupport (RFID ou QR, facultatif) ; clientExternalRef (facultatif)',
+  card_credits: 'externalRef ; supportIdentifiant (numéro de carte) ; produit (code d’une carte à entrées) ; creditRestant ; dateFin (facultatif) ; typeSupport (facultatif) ; clientExternalRef (facultatif)',
 }
 
 function libelleType(v) {
