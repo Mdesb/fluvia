@@ -6,16 +6,23 @@ namespace App\Acces\Adapter;
 
 use App\Acces\Entity\Appairage;
 use App\Acces\Entity\DroitAcces;
+use App\Acces\Entity\Support;
 use App\Acces\Enum\StatutProjectionDroit;
 use App\Acces\Enum\TypeDroitAcces;
 use App\Acces\Enum\StatutSupport;
 use App\Acces\Service\ClientCardPerimeter;
+use App\Audit\Service\JournalAudit;
 use App\Crm\Dto\ClientCardView;
 use App\Crm\Entity\Client;
+use App\Crm\Enum\StatutClient;
 use App\Crm\Port\ClientCardsInterface;
 use App\Offre\Entity\Produit;
 use App\Securite\Entity\Utilisateur;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Les cartes d'un client (CQ-0, G-5). La requête porte sur le porteur ; le filtrage par
@@ -28,9 +35,13 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class ClientCardsAdapter implements ClientCardsInterface
 {
+    /** Un seul message pour tous les refus de périmètre : il ne doit rien apprendre. */
+    private const NOT_FOUND = 'Carte introuvable.';
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ClientCardPerimeter $perimeter,
+        private readonly JournalAudit $audit,
     ) {
     }
 
@@ -109,6 +120,104 @@ final class ClientCardsAdapter implements ClientCardsInterface
         }
 
         return $views;
+    }
+
+    public function attach(Client $client, string $identifier, Utilisateur $user): string
+    {
+        if (\in_array($client->getStatut(), [StatutClient::Anonymise, StatutClient::Fusionne], true)) {
+            throw new UnprocessableEntityHttpException('Cette fiche est anonymisée ou fusionnée : on ne peut pas lui rattacher de carte.');
+        }
+        $group = $client->getGroupe();
+        $support = trim($identifier) === '' ? null : $this->em->getRepository(Support::class)->findOneBy(['identifiant' => trim($identifier)]);
+        $pairing = $support === null ? null : $this->em->getRepository(Appairage::class)->findOneBy(['support' => $support, 'actif' => true]);
+        $right = $pairing?->getDroit();
+        $establishment = $right?->getEtablissement();
+        if ($group === null || $right === null || $establishment === null
+            || !$this->inPerimeter($user, $group, $establishment->getId(), ['appairer', 'lire'])
+        ) {
+            throw new NotFoundHttpException(self::NOT_FOUND);
+        }
+        try {
+            $right->assertCanBeHeldBy($client);
+        } catch (\DomainException|\LogicException) {
+            throw new NotFoundHttpException(self::NOT_FOUND);
+        }
+
+        // G-9 : `updated_at` n'est volontairement PAS posé par ces UPDATE (ni ceux de detach) : le porteur
+        // ne doit faire avancer ni la version de projection ni le delta des terminaux.
+        // D-5 : l'UPDATE conditionnel est l'arbitre. Deux rattachements simultanés : un seul gagne.
+        $db = $this->em->getConnection();
+        $rightHex = bin2hex($right->getId()->toBinary());
+        $clientHex = bin2hex($client->getId()->toBinary());
+        $changed = $db->executeStatement(
+            'UPDATE acces_droit_acces SET holder_id = UNHEX(:c) WHERE id = UNHEX(:d) AND holder_id IS NULL',
+            ['c' => $clientHex, 'd' => $rightHex],
+        );
+        if ($changed === 0) {
+            $current = $db->fetchOne('SELECT LOWER(HEX(holder_id)) FROM acces_droit_acces WHERE id = UNHEX(:d)', ['d' => $rightHex]);
+            if ($current === $clientHex) {
+                return (string) $right->getId();
+            }
+            throw new ConflictHttpException('Cette carte a déjà un porteur, détachez-la d\'abord.');
+        }
+
+        $this->em->refresh($right);
+        $this->audit->enregistrer('acces.carte.rattachee', 'DroitAcces', (string) $right->getId(), $establishment->getId())
+            ->setValeurAvant(['holder' => null])
+            ->setValeurApres(['holder' => (string) $client->getId()]);
+
+        return (string) $right->getId();
+    }
+
+    public function detach(Client $client, string $rightId, Utilisateur $user): void
+    {
+        $group = $client->getGroupe();
+        $right = null;
+        if ($group !== null && Uuid::isValid($rightId)) {
+            // Jamais par l'id seul : le droit doit être porté par CE client.
+            $right = $this->em->createQuery(
+                'SELECT d FROM ' . DroitAcces::class . ' d WHERE d.id = :id AND IDENTITY(d.holder) = :client',
+            )
+                ->setParameter('id', Uuid::fromString($rightId), 'uuid')
+                ->setParameter('client', $client->getId(), 'uuid')
+                ->getOneOrNullResult();
+        }
+        $establishment = $right?->getEtablissement();
+        if ($group === null || !$right instanceof DroitAcces || $establishment === null
+            || !$this->inPerimeter($user, $group, $establishment->getId(), ['appairer'])
+        ) {
+            throw new NotFoundHttpException(self::NOT_FOUND);
+        }
+
+        $changed = $this->em->getConnection()->executeStatement(
+            'UPDATE acces_droit_acces SET holder_id = NULL WHERE id = UNHEX(:d) AND holder_id = UNHEX(:c)',
+            ['d' => bin2hex($right->getId()->toBinary()), 'c' => bin2hex($client->getId()->toBinary())],
+        );
+        if ($changed === 0) {
+            // Détachée entre-temps par un autre geste : rien à faire, rien à tracer.
+            throw new NotFoundHttpException(self::NOT_FOUND);
+        }
+
+        $this->em->refresh($right);
+        $this->audit->enregistrer('acces.carte.detachee', 'DroitAcces', (string) $right->getId(), $establishment->getId())
+            ->setValeurAvant(['holder' => (string) $client->getId()])
+            ->setValeurApres(['holder' => null]);
+    }
+
+    /** @param list<string> $actions toutes requises sur l'établissement, dans le groupe du client */
+    private function inPerimeter(Utilisateur $user, \App\Organisation\Entity\Groupe $group, Uuid $establishmentId, array $actions): bool
+    {
+        foreach ($actions as $action) {
+            $ids = array_map(
+                static fn ($e): string => (string) $e->getId(),
+                $this->perimeter->establishments($user, $group, $action),
+            );
+            if (!\in_array((string) $establishmentId, $ids, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
