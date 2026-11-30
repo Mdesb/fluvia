@@ -213,6 +213,15 @@ log "Marqueur de version pour PHP"
 log "Redémarrage de PHP-FPM (opcache)"
 "${COMPOSE[@]}" restart php
 
+# #371 : NGINX EST REDÉMARRÉ APRÈS PHP, À CHAQUE DÉPLOIEMENT.
+#
+# Sa configuration est un fichier monté (bind-mount) : `up -d` ne recrée pas web ni front quand
+# seul ce fichier change, et un fichier remplacé par git (nouvel inode) n'est vu qu'au redémarrage.
+# Sans ce redémarrage, le premier déploiement après un changement de configuration nginx — ou un
+# nginx antérieur à la résolution dynamique de php — garderait l'ancienne. Coût : une seconde.
+log "Redémarrage de nginx (web front)"
+"${COMPOSE[@]}" restart web front
+
 # ── LES ERREURS PHP NE SONT PAS MONTREES AU VISITEUR ────────────────────────────────────────────
 #
 # Voir docker/php/conf.d/zz-production.ini. Un montage oublié ou un fichier renommé rallume
@@ -311,8 +320,8 @@ if [ "$CHARGE" != "$COMMIT_DEPLOYE" ]; then
     echo
     echo "      docker compose -p fluvia-prod restart web"
     echo
-    echo "  (#371 : docker/nginx/default.conf résout php à chaque requête ; ce cas ne devrait"
-    echo "  plus se produire qu'avec une configuration nginx antérieure.)"
+    echo "  (#371 : nginx résout php à chaque requête et il est redémarré à chaque déploiement ;"
+    echo "  si ce cas revient, regarder d'abord le montage de docker/nginx/default.conf.)"
     echo
     # #371 : le déploiement sortait en 0 avec une API morte. Il échoue désormais, APRÈS avoir
     # affiché aussi le diagnostic de la boucle publique ci-dessous.
