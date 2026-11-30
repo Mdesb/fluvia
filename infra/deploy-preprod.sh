@@ -429,6 +429,17 @@ if [ "$CHARGE" != "$COMMIT_DEPLOYE" ]; then
     echo
     echo "      docker compose -p billetterie-preprod restart php"
     echo
+    echo "  Si l'API rend 502 (« connect() failed » dans les journaux de web) : web appelle une"
+    echo "  ancienne adresse de php, recréé par ce déploiement. Redémarrer php ne suffit pas :"
+    echo
+    echo "      docker compose -p billetterie-preprod restart web"
+    echo
+    echo "  (#371 : docker/nginx/default.conf résout php à chaque requête ; ce cas ne devrait"
+    echo "  plus se produire qu'avec une configuration nginx antérieure.)"
+    echo
+    # #371 : le déploiement sortait en 0 avec une API morte. Il échoue désormais, APRÈS avoir
+    # affiché aussi le diagnostic de la boucle publique ci-dessous.
+    PHP_EN_ECHEC=1
 fi
 
 if [ "$SERVI" != "$COMMIT_DEPLOYE" ]; then
@@ -445,6 +456,10 @@ if [ "$SERVI" != "$COMMIT_DEPLOYE" ]; then
     echo
     echo "  ⚠ Le marqueur reste SANS le champ « boucle » : bin/version-servie.py refusera de"
     echo "    conclure à partir de lui, plutôt que de rendre un commit qu'on ne peut pas garantir."
+    exit 1
+fi
+
+if [ "${PHP_EN_ECHEC:-0}" = 1 ]; then
     exit 1
 fi
 
