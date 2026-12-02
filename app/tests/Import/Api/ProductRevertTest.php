@@ -76,6 +76,8 @@ final class ProductRevertTest extends ProductImportTestCase
         $response = $client->request('POST', '/api/imports/' . $lot['id'] . '/annuler', $header);
 
         self::assertSame(409, $response->getStatusCode());
+        // Témoin positif : le corps porte bien le refus neutre, sinon l'absence du nom ne prouverait rien.
+        self::assertStringContainsString('annulation refusée', $response->getContent(false));
         self::assertStringNotContainsString('Location casier', $response->getContent(false));
         self::assertSame(4, $this->countProducts());
         self::assertSame('applied', $this->batchEntity($lot['id'])->getStatus()->value);
@@ -90,6 +92,8 @@ final class ProductRevertTest extends ProductImportTestCase
         $response = $client->request('POST', '/api/imports/' . $lot['id'] . '/annuler', $header);
 
         self::assertSame(409, $response->getStatusCode());
+        // Témoin positif : le corps porte bien le refus neutre, sinon l'absence du nom ne prouverait rien.
+        self::assertStringContainsString('annulation refusée', $response->getContent(false));
         self::assertStringNotContainsString('Location casier', $response->getContent(false));
         self::assertSame(4, $this->countProducts());
     }

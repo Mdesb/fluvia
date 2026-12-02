@@ -60,6 +60,8 @@ final class ProductImportBatchRefTest extends OffreApiTestCase
         $reponse = $client->request('GET', '/api/produits/' . $produit->getId(), $entete);
         self::assertResponseIsSuccessful();
         $corps = $reponse->getContent();
+        // Témoin positif : la réponse décrit bien ce produit, sinon les absences ne prouveraient rien.
+        self::assertStringContainsString('IMP-API', $corps);
         self::assertStringNotContainsString('importBatchRef', $corps);
         self::assertStringNotContainsString((string) $batchId, $corps);
         self::assertStringNotContainsString('import_batch_ref', $corps);
