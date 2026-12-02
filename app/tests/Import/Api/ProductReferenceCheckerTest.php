@@ -24,6 +24,8 @@ use Symfony\Component\Uid\Uuid;
  */
 final class ProductReferenceCheckerTest extends KernelTestCase
 {
+    use DesignatesProductRows;
+
     /**
      * Colonnes Uuid / JSON au nom évocateur d'un produit qui ne désignent PAS un produit. Toute entrée
      * doit dire pourquoi : une exclusion sans raison est exactement la omission que le témoin traque.
@@ -171,85 +173,8 @@ final class ProductReferenceCheckerTest extends KernelTestCase
         }
     }
 
-    /**
-     * Insère une ligne dans la table de `$class`, la colonne visée désignant `$productId`. Les autres
-     * colonnes obligatoires reçoivent une valeur neutre lue dans `information_schema` ; les clés
-     * étrangères sont suspendues le temps de l'insertion (la ligne n'a pas à être cohérente, seulement
-     * à exister).
-     *
-     * @param class-string $class
-     */
-    private function insertRowDesignating(string $class, string $field, string $kind, Uuid $productId, bool $upperCase = false): void
+    protected function rowsEm(): EntityManagerInterface
     {
-        $metadata = $this->em->getClassMetadata($class);
-        $table = $metadata->getTableName();
-        $target = $metadata->getColumnName($field);
-
-        $columns = $this->connection->fetchAllAssociative(
-            'SELECT COLUMN_NAME, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA FROM information_schema.COLUMNS '
-            . 'WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?',
-            [$table],
-        );
-        self::assertNotSame([], $columns, 'Table introuvable : ' . $table);
-
-        $values = [];
-        $types = [];
-        foreach ($columns as $column) {
-            $name = (string) $column['COLUMN_NAME'];
-            if (str_contains(strtoupper((string) $column['EXTRA']), 'GENERATED')) {
-                continue;
-            }
-            if ($name === $target) {
-                $values[$name] = $kind === ProductReferenceChecker::KIND_UUID
-                    ? $productId->toBinary()
-                    : $this->jsonDesignating($class, $field, $productId, $upperCase);
-                continue;
-            }
-            if ($column['IS_NULLABLE'] === 'YES' || $column['COLUMN_DEFAULT'] !== null) {
-                continue;
-            }
-            $values[$name] = $this->neutralValue((string) $column['DATA_TYPE']);
-        }
-
-        $quoted = array_map(fn (string $c): string => $this->connection->quoteSingleIdentifier($c), array_keys($values));
-        $sql = sprintf(
-            'INSERT INTO %s (%s) VALUES (%s)',
-            $this->connection->quoteSingleIdentifier($table),
-            implode(', ', $quoted),
-            implode(', ', array_fill(0, \count($values), '?')),
-        );
-
-        $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
-        try {
-            $this->connection->executeStatement($sql, array_values($values), $types);
-        } finally {
-            $this->connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
-        }
-    }
-
-    private function jsonDesignating(string $class, string $field, Uuid $productId, bool $upperCase = false): string
-    {
-        $id = $upperCase ? strtoupper($productId->toRfc4122()) : $productId->toRfc4122();
-
-        // La promotion range ses produits éligibles dans un objet {"produits": [...]}, pas une liste nue.
-        if ($field === 'eligibilite') {
-            return json_encode(['produits' => [$id]], JSON_THROW_ON_ERROR);
-        }
-
-        return json_encode([$id], JSON_THROW_ON_ERROR);
-    }
-
-    private function neutralValue(string $dataType): string|int
-    {
-        return match (strtolower($dataType)) {
-            'binary', 'varbinary' => random_bytes(16),
-            'tinyint', 'smallint', 'mediumint', 'int', 'bigint', 'bit', 'year' => 0,
-            'decimal', 'float', 'double' => '0',
-            'datetime', 'timestamp' => '2026-01-01 00:00:00',
-            'date' => '2026-01-01',
-            'time' => '00:00:00',
-            'json', 'longtext', 'text', 'mediumtext' => '[]',
-            default => bin2hex(random_bytes(4)),
-        };
+        return $this->em;
     }
 }
