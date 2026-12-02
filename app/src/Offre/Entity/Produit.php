@@ -47,6 +47,7 @@ use App\Vente\State\PriceQuoteProvider;
 #[ORM\Entity]
 #[ORM\Table(name: 'off_produit')]
 #[ORM\UniqueConstraint(name: 'uniq_produit_code', columns: ['code'])]
+#[ORM\Index(name: 'idx_produit_import_batch_ref', columns: ['import_batch_ref'])]
 #[ApiResource(
     shortName: 'Produit',
     operations: [
@@ -294,6 +295,15 @@ class Produit
     #[Groups(['produit:read', 'produit:write'])]
     private bool $parentalConsentRequired = false;
 
+    /**
+     * Lot de reprise (`import_batch`) qui a créé ce produit, ou null. Colonne nue (D2 : pas d'association
+     * vers le module Import), HORS de tout groupe de sérialisation : l'API Offre ne la rend ni ne
+     * l'accepte. Posée uniquement par `ProductRowImporter` ; l'annulation du lot ne retire que les
+     * produits qui la portent.
+     */
+    #[ORM\Column(type: UuidType::NAME, nullable: true)]
+    private ?Uuid $importBatchRef = null;
+
     #[ORM\Column(type: 'datetime_immutable')]
     #[Groups(['produit:read', 'produit:list'])]
     private \DateTimeImmutable $creeLe;
@@ -315,6 +325,18 @@ class Produit
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getImportBatchRef(): ?Uuid
+    {
+        return $this->importBatchRef;
+    }
+
+    public function setImportBatchRef(?Uuid $importBatchRef): self
+    {
+        $this->importBatchRef = $importBatchRef;
+
+        return $this;
     }
 
     public function isParentalConsentRequired(): bool
