@@ -6,6 +6,7 @@ namespace App\Import\Service;
 
 use App\Import\Dto\CategoryLookupResult;
 use App\Import\Dto\KnownProduct;
+use App\Import\Enum\ImportType;
 use App\Offre\Entity\Categorie;
 use App\Offre\Entity\Produit;
 use App\Offre\Entity\TypeProduit;
@@ -25,9 +26,6 @@ use Symfony\Component\Uid\Uuid;
  */
 final class ProductImportLookup
 {
-    /** Valeur de `ImportType::Products` (le cas est ajouté à l'étape 6 ; la lecture ne doit pas hydrater l'enum). */
-    private const REF_TYPE = 'products';
-
     public function __construct(private readonly EntityManagerInterface $em)
     {
     }
@@ -83,14 +81,13 @@ final class ProductImportLookup
     /** La référence d'import `(établissement, products, externalRef)` ; `null` si elle est inconnue. */
     public function findKnownProduct(Etablissement $establishment, string $externalRef): ?KnownProduct
     {
-        // Lecture scalaire : l'entité `ImportedEntityRef` ne s'hydrate qu'avec un cas d'enum existant.
         /** @var list<array{id: Uuid, targetId: Uuid}> $rows */
         $rows = $this->em->createQuery(
             'SELECT r.id AS id, r.targetId AS targetId FROM App\Import\Entity\ImportedEntityRef r'
             . ' WHERE IDENTITY(r.establishment) = :establishment AND r.type = :type AND r.externalRef = :externalRef',
         )
             ->setParameter('establishment', $establishment->getId(), 'uuid')
-            ->setParameter('type', self::REF_TYPE)
+            ->setParameter('type', ImportType::Products->value)
             ->setParameter('externalRef', $externalRef)
             ->setMaxResults(1)
             ->getResult();

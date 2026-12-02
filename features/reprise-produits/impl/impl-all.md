@@ -21,7 +21,7 @@
 - [x] Étape 3 — `ProductReferenceChecker`, 13 colonnes (G-7)
 - [x] Étape 4 — `ProductRowReader` (G-2)
 - [x] Étape 5 — `ProductImportLookup` (G-3, G-5, G-6)
-- [ ] Étape 6 — `ProductRowImporter` + `ImportType::Products` (G-1 à G-7)
+- [x] Étape 6 — `ProductRowImporter` + `ImportType::Products` (G-1 à G-7)
 - [ ] Étape 7 — droits `offre.creer` (G-8)
 - [ ] Étape 8 — avertissements du rejeu (G-6, G-9)
 - [ ] Étape 9 — rapport après application (G-5, G-9)
@@ -75,3 +75,29 @@
   - Tests : `tests/Import` passe, 113 tests, aucun échec.
   - Reporté à l'étape 6 : le plafond de 5 000 lignes, et l'emploi de `ImportType::Products` à la place de `REF_TYPE`.
   - Remarque, hors périmètre : `CsvImportParser` ne retire pas le BOM UTF-8 d'un CSV issu d'Excel. Dette préexistante, à signaler.
+
+- **02/12/2026, étape 6.**
+  - **Écarts au plan.**
+    - Ajout de `ProductAssembler` (construction et mise à jour du produit), pour tenir le seuil de 400 lignes.
+    - Plafond de 5 000 lignes : erreur de lot sur la ligne 0 (convention de `CardCreditRowImporter`), rien d'autre n'est contrôlé.
+    - `REF_TYPE` remplacé par `ImportType::Products->value`.
+    - Rejeu : une colonne facultative vide laisse la valeur en place (ne vide pas ce que l'écran a complété). Type et code du fichier ignorés, facettes jugées sur le type réel du produit.
+    - Annulation : `RevertImportBatchProcessor` appelle `isReferenced` hors transaction puis `revert` dans une autre. Le produit refait donc le contrôle dans `revert()`, après `SELECT … FOR UPDATE`, et lève 409. Limité au type products, processeur inchangé.
+    - Le verrou ne protège pas les colonnes nues (sans clé étrangère) : la fenêtre se réduit à la durée de la transaction.
+    - Extraction du trait de test `DesignatesProductRows` depuis `ProductReferenceCheckerTest`.
+  - **Tests.** `tests/Import` + `tests/Offre` : 268 tests, 0 échec. Garde-fous : 4 échecs connus (environnement).
+
+- **02/12/2026, étape 6, corrections après revues adversariales.**
+  - **Corrigé.**
+    - Coût de l'annulation : `ReverseReferenceChecker::isAnyReferenced` (une requête par association et par tranche de 200, associations en cache), utilisé par `ProductRowImporter` pour tout le lot ; test de comptage des requêtes.
+    - `revert()` : le `SELECT … FOR UPDATE` est la première lecture de la transaction ; le 409 est levé après la transaction ; test HTTP « publié entre le contrôle préalable et le verrou ».
+    - Rejeu : `entreesCreditees` vide conserve la valeur existante (relevée aux payées si elle passait dessous).
+    - Doublons d'`externalRef` et de `code` comparés sans casse ni accents ; réservation des codes dans `ProductCodeReservation`, testée seule.
+    - Le lecteur refuse aussi `\n` en tête, et un `externalRef` commençant par `=`, `+` ou `@`.
+    - Tests de facettes sur le type réel, témoins positifs de cloisonnement.
+  - **Notes.**
+    - Le plafond de 5 000 lignes vaut aussi pour l'annulation.
+    - Annuler un lot d'origine supprime les produits qu'il a créés, même mis à jour par un rejeu.
+    - Les colonnes nues sans index (`vente_ligne.produit`…) sont une dette mesurée : chaque contrôle y fait un balayage.
+    - Le parseur décode tout le fichier avant le plafond : défaut hérité, hors périmètre.
+    - Le 409 reste levé dans la closure `wrapInTransaction` du processeur (il enveloppe `revert()`) : l'EntityManager y est fermé, la réponse reste un 409 propre. Y remédier suppose de modifier le processeur, pour tous les types.
