@@ -56,12 +56,12 @@ final class ProductRowReaderTest extends TestCase
         self::assertFalse($data->hasCardData());
     }
 
-    public function testCreditedDefaultsToPaid(): void
+    public function testEmptyCreditedStaysNullForTheAssemblerToDecide(): void
     {
         $data = $this->read(['entreespayees' => '5']);
 
         self::assertInstanceOf(ProductRowData::class, $data);
-        self::assertSame(5, $data->creditedEntries);
+        self::assertNull($data->creditedEntries);
         self::assertNull($data->validityDays);
     }
 
@@ -170,8 +170,17 @@ final class ProductRowReaderTest extends TestCase
 
     public function testMinusAndInnerFormulaCharsAreAllowed(): void
     {
-        $data = $this->read(['libelle' => '-5 % Été = bien', 'description' => 'a=b', 'externalref' => '=ref']);
+        $data = $this->read(['libelle' => '-5 % Été = bien', 'description' => 'a=b', 'externalref' => 'ref=1']);
 
         self::assertInstanceOf(ProductRowData::class, $data);
+    }
+
+    public function testNewlinePrefixAndFormulaPrefixedExternalRefAreRefused(): void
+    {
+        self::assertIsString($this->read(['libelle' => "\nPiège"]));
+        foreach (['=1+1', '+33', '@cmd', "\tX"] as $ref) {
+            self::assertIsString($this->read(['externalref' => $ref]), $ref);
+        }
+        self::assertInstanceOf(ProductRowData::class, $this->read(['externalref' => '-12']));
     }
 }

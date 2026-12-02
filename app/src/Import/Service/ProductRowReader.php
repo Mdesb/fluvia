@@ -20,7 +20,7 @@ final class ProductRowReader
     private const MAX_LENGTHS = ['externalref' => 190, 'code' => 64, 'categoriecomptable' => 120, 'type' => 48, 'libelle' => 255, 'description' => 2000];
     private const MAX_VALIDITY_DAYS = 36500;
     private const MAX_ENTRIES = 100000;
-    private const FORMULA_PREFIXES = ['=', '+', '@', "\t", "\r"];
+    private const FORMULA_PREFIXES = ['=', '+', '@', "\t", "\r", "\n"];
 
     /** @var list<Canal> */
     private const ALLOWED_CHANNELS = [Canal::Guichet, Canal::EnLigne, Canal::Borne];
@@ -55,7 +55,7 @@ final class ProductRowReader
 
         // Injection de formule dans un tableur : libellé et description ne commencent pas par = + @ (le « - » reste permis).
         // Le contrôle porte sur la valeur brute : un blanc de tête (tabulation, retour chariot) est refusé aussi.
-        foreach (['libelle' => 'libellé', 'description' => 'description'] as $key => $name) {
+        foreach (['externalref' => 'externalRef', 'libelle' => 'libellé', 'description' => 'description'] as $key => $name) {
             $raw = ltrim($row->columns[$key] ?? '', ' ');
             if ($raw !== '' && \in_array($raw[0], self::FORMULA_PREFIXES, true)) {
                 return $fail(sprintf('%s ne peut commencer par = + @', $name));
@@ -108,8 +108,8 @@ final class ProductRowReader
             return $fail('validiteJours est renseignée sans entreesPayees.');
         }
         if ($paid !== null) {
-            $credited ??= $paid;
-            if ($credited < $paid) {
+            // `credited` vide reste `null` : une création lui donne `paid`, un rejeu garde la valeur existante.
+            if ($credited !== null && $credited < $paid) {
                 return $fail('entreesCreditees ne peut pas être inférieure à entreesPayees.');
             }
         }
