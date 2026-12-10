@@ -187,7 +187,7 @@ final class ProductRowImporter implements RowImporterInterface, RowPermissionsIn
             $known = $this->lookup->findKnownProduct($establishment, $data->externalRef);
             if ($known !== null && $this->isSkipped($known)) {
                 ++$skipped;
-                $report[$data->lineNumber] = sprintf('ligne %d : ignorée (produit déjà publié, archivé ou hors établissement).', $data->lineNumber);
+                $report[$data->lineNumber] = sprintf('ligne %d : ignorée (voir l\'avertissement de cette ligne).', $data->lineNumber);
 
                 continue;
             }
