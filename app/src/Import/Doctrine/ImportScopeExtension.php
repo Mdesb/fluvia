@@ -9,6 +9,7 @@ use ApiPlatform\Doctrine\Orm\Extension\QueryItemExtensionInterface;
 use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
 use App\Import\Entity\ImportBatch;
+use App\Import\Service\ImportPermissionGuard;
 use App\Securite\Entity\Utilisateur;
 use App\Securite\Service\ContexteEtablissement;
 use Doctrine\ORM\QueryBuilder;
@@ -33,6 +34,7 @@ final class ImportScopeExtension implements QueryCollectionExtensionInterface, Q
     public function __construct(
         private readonly Security $security,
         private readonly ContexteEtablissement $contexte,
+        private readonly ImportPermissionGuard $permissionGuard,
     ) {
     }
 
@@ -43,7 +45,7 @@ final class ImportScopeExtension implements QueryCollectionExtensionInterface, Q
         ?Operation $operation = null,
         array $context = [],
     ): void {
-        $this->restreindre($queryBuilder, $resourceClass);
+        $this->restreindre($queryBuilder, $resourceClass, $operation);
     }
 
     /**
@@ -58,10 +60,10 @@ final class ImportScopeExtension implements QueryCollectionExtensionInterface, Q
         ?Operation $operation = null,
         array $context = [],
     ): void {
-        $this->restreindre($queryBuilder, $resourceClass);
+        $this->restreindre($queryBuilder, $resourceClass, $operation);
     }
 
-    private function restreindre(QueryBuilder $queryBuilder, string $resourceClass): void
+    private function restreindre(QueryBuilder $queryBuilder, string $resourceClass, ?Operation $operation): void
     {
         if (!isset(self::CHAINES[$resourceClass])) {
             return;
@@ -90,5 +92,17 @@ final class ImportScopeExtension implements QueryCollectionExtensionInterface, Q
             ->andWhere(sprintf('IDENTITY(%s.establishment) = :import_perimetre_actif', $alias))
             ->setParameter('import_perimetre_actif', $actif, 'uuid')
             ->distinct();
+
+        // Tout sauf un POST explicite (échec fermé : une opération nulle filtre) : un lot dont le type exige des droits que l'appelant n'a pas (produits :
+        // `offre.creer`, G-8) est invisible, comme un lot hors périmètre. Les POST `appliquer`/`annuler`
+        // chargent le lot par ce même provider : ils sont refusés en 403 par leur processor, sur le type stocké.
+        if ($operation?->getMethod() !== 'POST') {
+            $denied = array_map(static fn ($type): string => $type->value, $this->permissionGuard->deniedTypes());
+            if ($denied !== []) {
+                $queryBuilder
+                    ->andWhere(sprintf('%s.type NOT IN (:import_types_refuses)', $alias))
+                    ->setParameter('import_types_refuses', $denied);
+            }
+        }
     }
 }

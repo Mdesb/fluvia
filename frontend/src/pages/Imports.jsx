@@ -3,6 +3,7 @@ import { api, membres } from '../api/client.js'
 import { aLeDroit } from '../api/droits.js'
 import Modal from '../components/Modal.jsx'
 import { formatImportWarnings } from '../api/importWarnings.js'
+import { TYPES, COLONNES, AIDE_PRODUITS, splitImportReport } from '../api/importTypes.js'
 
 /**
  * REPRISE INITIALE (App\Import) — quatre routes serveur, aucun écran jusqu'ici.
@@ -23,23 +24,6 @@ import { formatImportWarnings } from '../api/importWarnings.js'
  * `errors` voyage sur l'objet lui-même (groupe de lecture), donc la liste des lots suffit à
  * rouvrir le détail d'un rejet — rien à recharger.
  */
-
-// Un type n'est proposé ici que s'il a un RowImporter côté serveur : `customers` (I1),
-// `subscribers` et `card_credits` (#348). Les autres (products, tariffs, staff) enverraient droit
-// vers un 422. On n'offre que ce qui existe.
-const TYPES = [
-  ['customers', 'Clients'],
-  ['subscribers', 'Abonnements en cours'],
-  ['card_credits', 'Soldes de cartes'],
-]
-
-// Les colonnes attendues, dites AVANT le dépôt : un fichier refusé pour une colonne manquante coûte un
-// aller-retour avec l'ancien logiciel.
-const COLONNES = {
-  customers: 'externalRef ; type (physique ou morale) ; nom ; prenom ; email ; telephone ; dateNaissance…',
-  subscribers: 'externalRef ; supportIdentifiant (numéro de carte) ; produit (code du produit Fluvia) ; dateFin ; dateDebut (facultatif) ; typeSupport (RFID ou QR, facultatif) ; clientExternalRef (facultatif)',
-  card_credits: 'externalRef ; supportIdentifiant (numéro de carte) ; produit (code d’une carte à entrées) ; creditRestant ; dateFin (facultatif) ; typeSupport (facultatif) ; clientExternalRef (facultatif)',
-}
 
 function libelleType(v) {
   return TYPES.find(([c]) => c === v)?.[1] || v || '—'
@@ -170,8 +154,14 @@ export default function Imports({ etabActif, droits = [] }) {
     setErreur(null)
     setSucces(null)
     try {
-      await api.appliquerImport(lot.id)
-      setSucces(`Lot appliqué : ${lot.rowCount} ligne${lot.rowCount > 1 ? 's' : ''} créée${lot.rowCount > 1 ? 's' : ''}.`)
+      const applique = await api.appliquerImport(lot.id)
+      // Un lot qui rend un rapport (produits) l'ouvre : code final de chaque ligne et résumé.
+      if (applique?.report) {
+        setSucces(`Lot appliqué : ${splitImportReport(applique.report).summary || 'rapport disponible'}`)
+        setDetail(applique)
+      } else {
+        setSucces(`Lot appliqué : ${lot.rowCount} ligne${lot.rowCount > 1 ? 's' : ''} créée${lot.rowCount > 1 ? 's' : ''}.`)
+      }
       await recharger()
     } catch (e) {
       setErreur(e.message || 'L’application a échoué.')
@@ -261,7 +251,8 @@ export default function Imports({ etabActif, droits = [] }) {
       {peutCreer && (
         <p className="hint">
           Colonnes attendues ({libelleType(type)}) : {COLONNES[type]}.
-          {type !== 'customers' && ' Le produit doit ouvrir au moins une zone d’accès de cet établissement, sinon la carte serait refusée au tourniquet.'}
+          {(type === 'subscribers' || type === 'card_credits') && ' Le produit doit ouvrir au moins une zone d’accès de cet établissement, sinon la carte serait refusée au tourniquet.'}
+          {type === 'products' && ` ${AIDE_PRODUITS}`}
           {(type === 'subscribers' || type === 'card_credits') && ' Importez d’abord vos clients : une référence client introuvable n’empêche pas la reprise, la carte est reprise au porteur et la ligne signalée.'}
           {type === 'card_credits' && ' Saisissez le total d’entrées restantes annoncé par l’ancien logiciel : au moindre écart, le fichier est refusé.'}
         </p>
@@ -327,6 +318,15 @@ export default function Imports({ etabActif, droits = [] }) {
                               {nbAvertissements} avertissement{nbAvertissements > 1 ? 's' : ''}
                             </button>
                           )}
+                          {nbErreurs === 0 && nbAvertissements === 0 && lot.status === 'applied' && lot.type === 'products' && (
+                            <button
+                              className="btn ghost sm"
+                              type="button"
+                              onClick={() => voirDetail(lot)}
+                            >
+                              Rapport
+                            </button>
+                          )}
                           {lot.status === 'validated' && peutAppliquer && (
                             <button
                               className="btn primary sm"
@@ -373,6 +373,8 @@ export default function Imports({ etabActif, droits = [] }) {
 function DetailErreurs({ lot, onFermer }) {
   const lignes = lot?.errors ? Object.entries(lot.errors) : []
   const avertissements = formatImportWarnings(lot?.warnings)
+  // Un lot annulé n'a plus de rapport côté serveur ; la condition garde aussi un objet resté en mémoire.
+  const rapport = splitImportReport(lot?.status === 'applied' ? lot?.report : null)
   return (
     <Modal open={!!lot} onClose={onFermer} titre={lot ? `Rapport — ${lot.fileName || 'import'}` : ''} taille="md">
       {avertissements.length > 0 && (
@@ -383,6 +385,17 @@ function DetailErreurs({ lot, onFermer }) {
           {/* Le serveur écrit déjà « ligne N : … » dans le message. */}
           <ul>
             {avertissements.map(({ line, message }) => (
+              <li key={line}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(rapport.summary || rapport.lines.length > 0) && (
+        <div className="banner banner-ok" role="status">
+          {rapport.summary && <strong>{rapport.summary}</strong>}
+          {/* Texte seul : le message porte une référence venue du CSV. */}
+          <ul>
+            {rapport.lines.map(({ line, message }) => (
               <li key={line}>{message}</li>
             ))}
           </ul>

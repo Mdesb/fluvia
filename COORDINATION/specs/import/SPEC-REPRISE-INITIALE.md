@@ -101,7 +101,7 @@ Par ordre de dépendance — chacun suppose le précédent.
 | Type | Contenu | Remarque |
 |---|---|---|
 | `customers` | personnes et organismes | la racine, tout s'y rattache |
-| `products` | catalogue | avec ses catégories comptables |
+| `products` | catalogue | avec ses catégories comptables ; livré en brouillon, sans prix (D139) |
 | `tariffs` | grilles tarifaires | ⚠ un produit publié sans prix est refusé (D91) |
 | `subscribers` | abonnements en cours | échéance, formule, mode de règlement |
 | `card_credits` | **crédits restants sur les cartes** | le plus sensible : c'est de l'argent déjà payé |
