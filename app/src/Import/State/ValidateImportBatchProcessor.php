@@ -9,6 +9,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Import\Entity\ImportBatch;
 use App\Import\Enum\ImportBatchStatus;
 use App\Import\Port\ImportFileParserInterface;
+use App\Import\Port\RowWarningsInterface;
 use App\Import\Service\RowImporterRegistry;
 use App\Organisation\Entity\Etablissement;
 use App\Securite\Entity\Utilisateur;
@@ -82,6 +83,12 @@ final class ValidateImportBatchProcessor implements ProcessorInterface
             $errors[$ligne] = $message;
         }
         ksort($errors);
+
+        // Avertissements : jamais bloquants, jamais le statut (#364). Le même message, qu'il y ait ou non
+        // quelque chose à cacher ailleurs : voir `AccessRightRowImporter::warnings()`.
+        $warnings = $rowImporter instanceof RowWarningsInterface ? $rowImporter->warnings($lot->rows, $establishment) : [];
+        ksort($warnings);
+        $data->setWarnings($warnings === [] ? null : $warnings);
 
         $data->setEstablishment($establishment);
         $data->setContentHash(hash('sha256', $binaire));
