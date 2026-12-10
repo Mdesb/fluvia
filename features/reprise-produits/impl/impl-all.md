@@ -22,8 +22,8 @@
 - [x] Étape 4 — `ProductRowReader` (G-2)
 - [x] Étape 5 — `ProductImportLookup` (G-3, G-5, G-6)
 - [x] Étape 6 — `ProductRowImporter` + `ImportType::Products` (G-1 à G-7)
-- [ ] Étape 7 — droits `offre.creer` (G-8)
-- [ ] Étape 8 — avertissements du rejeu (G-6, G-9)
+- [x] Étape 7 — droits `offre.creer` (G-8)
+- [x] Étape 8 — avertissements du rejeu (G-6, G-9)
 - [ ] Étape 9 — rapport après application (G-5, G-9)
 - [ ] Étape 10 — écran (G-9)
 - [ ] Étape 11 — clôture
@@ -101,3 +101,10 @@
     - Les colonnes nues sans index (`vente_ligne.produit`…) sont une dette mesurée : chaque contrôle y fait un balayage.
     - Le parseur décode tout le fichier avant le plafond : défaut hérité, hors périmètre.
     - Le 409 reste levé dans la closure `wrapInTransaction` du processeur (il enveloppe `revert()`) : l'EntityManager y est fermé, la réponse reste un 409 propre. Y remédier suppose de modifier le processeur, pour tous les types.
+
+### Étapes 7 et 8 (10/12/2026)
+- Droit `offre.creer` : `RowPermissionsInterface` (facultative) + `ImportPermissionGuard` (décide sur le type stocké, `Security::isGranted('PERM', …)` sur l'établissement actif). Validation, application, annulation : `AccessDeniedException` (même 403/corps qu'un droit `import.*` manquant). Lecture : `ImportScopeExtension` exclut les lots de ces types sur les GET (item et collection, 404 / absent) ; les POST appliquer/annuler restent en 403 par leur processor.
+- Écart : `RowImporterRegistry` inchangé ; le guard prend son propre itérateur d'importeurs. Tests de produits : l'administrateur du socle reçoit `offre.creer` dans `ProductImportTestCase`.
+- Étape 8 : `warnings()` dans `ProductRowImporter` (publié / archivé / hors établissement, message neutre) ; vide au-delà de `MAX_ROWS`. Un produit disparu n'est pas sauté (recréé) : pas d'avertissement.
+- Corrections après revue adversariale : filtre de type de `ImportScopeExtension` appliqué sauf POST explicite (opération nulle = filtre) ; établissement actif contrôlé (422) avant le guard à la validation ; tests ajoutés (lecture inter-établissements avec témoin, `subscribers`/`card_credits` valides sans `offre.creer`, `warnings()` > 5000 lignes sans requête avec témoin, produit disparu avec témoin publié, extension à opération nulle).
+- **Constat « qui porte `offre.creer` en production » (mesuré dans migrations, `InstallPlatformCommand`, `ProvisioningService`, fixtures) :** la permission est créée par `Version20260814164700`. Le rôle modèle « Administrateur d'établissement » (`Version20260824233000`) porte `*.*` ; `ProvisioningService` et `InstallPlatformCommand` en copient les permissions : les administrateurs provisionnés ont donc `offre.creer`. `Version20260826170000` accorde le module `offre` entier à des profils de démonstration (Caissier, Responsable de site, Agent d'accueil réservation, Gestionnaire boutique) si ces rôles existent. « Administrateur groupe » n'a `offre.*` que par `OffreFixtures` (fixtures, pas de migration), et son `*.lire` ne couvre pas `creer`. Donc des rôles réels l'ont : rien n'est changé. Conséquence à savoir : des rôles personnalisés sans `offre.creer` ne pourront plus reprendre de produits.

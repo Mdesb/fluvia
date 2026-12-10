@@ -12,6 +12,8 @@ use App\Import\Entity\ImportedEntityRef;
 use App\Import\Enum\CategoryLookupStatus;
 use App\Import\Enum\ImportType;
 use App\Import\Port\RowImporterInterface;
+use App\Import\Port\RowPermissionsInterface;
+use App\Import\Port\RowWarningsInterface;
 use App\Offre\Entity\Categorie;
 use App\Offre\Entity\Produit;
 use App\Offre\Entity\TypeProduit;
@@ -42,7 +44,7 @@ use Symfony\Component\Uid\Uuid;
  * - `code` et `externalRef` se comparent **sans casse** dans le fichier (la collation de la base les confond) ;
  * - annulation : contrôle et suppression sous verrou, voir {@see self::revert()}.
  */
-final class ProductRowImporter implements RowImporterInterface
+final class ProductRowImporter implements RowImporterInterface, RowPermissionsInterface, RowWarningsInterface
 {
     public const MAX_ROWS = 5000;
 
@@ -69,6 +71,44 @@ final class ProductRowImporter implements RowImporterInterface
     public function type(): ImportType
     {
         return ImportType::Products;
+    }
+
+    public function requiredPermissions(): array
+    {
+        return ['offre.creer'];
+    }
+
+    /**
+     * Une ligne sautée à l'application (même condition : {@see self::isSkipped()}) est signalée. Un produit
+     * hors établissement et un produit disparu-puis-recréé ne se distinguent pas ; le produit hors
+     * établissement reçoit un message neutre qui ne dit pas qu'il existe ailleurs.
+     */
+    public function warnings(array $rows, Etablissement $establishment): array
+    {
+        if (\count($rows) > self::MAX_ROWS) {
+            return []; // le lot est refusé par validate() : aucune requête par ligne au-delà du plafond.
+        }
+        $warnings = [];
+        foreach ($rows as $row) {
+            $read = $this->reader->read($row);
+            if (!$read instanceof ProductRowData) {
+                continue;
+            }
+            $known = $this->lookup->findKnownProduct($establishment, $read->externalRef);
+            if ($known === null || !$this->isSkipped($known)) {
+                continue;
+            }
+            $line = $read->lineNumber;
+            if ($known->outsideEstablishment) {
+                $warnings[$line] = sprintf('ligne %d : produit introuvable sur cet établissement, ligne ignorée.', $line);
+            } elseif ($known->product?->getStatut() === StatutProduit::Archive) {
+                $warnings[$line] = sprintf('ligne %d : produit archivé, ligne ignorée.', $line);
+            } else {
+                $warnings[$line] = sprintf('ligne %d : produit déjà publié, ligne ignorée.', $line);
+            }
+        }
+
+        return $warnings;
     }
 
     public function validate(array $rows, Etablissement $establishment, ?ImportBatch $batch = null): array
