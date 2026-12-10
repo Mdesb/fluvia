@@ -22,9 +22,19 @@ export function monthLabel(value) {
   return `${MONTHS[Number(m[2]) - 1]} ${m[1]}`
 }
 
+/**
+ * « le mois de mars 2026 », mais « le mois d’octobre 2026 » : « de » s’élide devant une voyelle ou
+ * un h muet (avril, août, octobre ; aucun mois ne commence par un h). Une saisie inattendue
+ * (« 2026-13 ») ne commence pas par une voyelle de mois : elle garde « de ».
+ */
+export function monthOf(period) {
+  const label = monthLabel(period)
+  return /^[aeiouyhâàéèêîôû]/i.test(label) ? `d’${label}` : `de ${label}`
+}
+
 /** La période en toutes lettres, telle que la modale la rappelle. */
 export function periodLabel(kind, period) {
-  return kind === 'annual' ? `l’année ${period}` : `le mois de ${monthLabel(period)}`
+  return kind === 'annual' ? `l’année ${period}` : `le mois ${monthOf(period)}`
 }
 
 /** La demande passée à `confirmer` : la période, le point de vente, et le caractère définitif. */
@@ -32,7 +42,7 @@ export function closingConfirmation({ kind, period, pointOfSaleLabel }) {
   const what = periodLabel(kind, period)
   const where = pointOfSaleLabel ? ` pour le point de vente « ${pointOfSaleLabel} »` : ''
   return {
-    titre: kind === 'annual' ? `Clore l’année ${period} ?` : `Clore le mois de ${monthLabel(period)} ?`,
+    titre: kind === 'annual' ? `Clore l’année ${period} ?` : `Clore le mois ${monthOf(period)} ?`,
     texte: `Vous allez clore ${what}${where}.`,
     consequence: 'Cette clôture est définitive : elle est scellée dans la chaîne d’inaltérabilité et ne pourra être ni annulée ni refaite.',
     libelleOk: kind === 'annual' ? 'Clore l’année définitivement' : 'Clore le mois définitivement',
