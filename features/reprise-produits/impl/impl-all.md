@@ -26,7 +26,7 @@
 - [x] Étape 8 — avertissements du rejeu (G-6, G-9)
 - [x] Étape 9 — rapport après application (G-5, G-9)
 - [x] Étape 10 — écran (G-9)
-- [ ] Étape 11 — clôture
+- [x] Étape 11 — clôture (10/12/2026 : D139 figée, SPEC-REPRISE-INITIALE §4, /verifier-specs E1–E12, suite PHP complète 3541 OK, garde-fous 3/62 en échec local tous dus au PHP 8.3 de l'hôte, /point-projet). Mesure préprod des codes `off_type_produit` : non faite (pas d'accès préprod depuis cette session).
 
 ## Journal de Session
 
