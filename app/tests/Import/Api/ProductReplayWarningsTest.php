@@ -91,6 +91,7 @@ final class ProductReplayWarningsTest extends ProductImportTestCase
         self::assertSame('validated', $lot['status']);
         $warnings = $this->intKeys($lot['warnings'] ?? []);
         self::assertSame([4 => 'ligne 4 : produit déjà publié, ligne ignorée.'], $warnings, 'TÉMOIN : le produit publié est signalé');
+        self::assertNotEmpty($warnings, 'sinon l\'absence de la ligne 5 ne prouverait rien');
         self::assertArrayNotHasKey(5, $warnings, 'le produit disparu (ligne 5) est recréé, pas ignoré');
         $client->request('POST', '/api/imports/' . $lot['id'] . '/appliquer', $header);
         self::assertResponseIsSuccessful();
