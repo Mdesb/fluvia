@@ -5,22 +5,23 @@ publicCible: agent
 portee: global
 moduleLie: acces
 statut: publie
-resume: "Fluvia sait servir une liste locale à une borne et reprendre ses passages hors connexion ; le pilote des bornes ITBOX n'est pas encore branché."
+resume: "Aucune borne ITBOX n'est pilotée aujourd'hui : Fluvia fournit côté serveur la liste locale et la reprise des passages, testées avec une borne simulée ; le pilote ITBOX est en cours d'intégration."
 motsCles: [itbox, borne, terminal, mode degrade, hors ligne, synchronisation, liste locale]
 ---
 ## En bref
 
-Le **serveur** Fluvia est prêt à travailler avec des bornes qui continuent de contrôler pendant une
-coupure réseau. En revanche, **le pilote des bornes ITBOX** (et des lecteurs SmartAccess) **n'est pas
-encore branché** : aujourd'hui, aucune borne physique ITBOX ne télécharge la liste des droits ni ne
-remonte ses passages vers Fluvia. Le mode dégradé décrit ci-dessous n'existe donc, sur un site, que
-le jour où le matériel est intégré.
+**Aujourd'hui, Fluvia ne pilote aucune borne ITBOX ni aucun lecteur SmartAccess.** Le pilote de ce
+matériel est en cours d'intégration avec IT Cotation : tant qu'il n'est pas livré, aucune borne
+physique ne télécharge la liste des droits, ne décide d'un passage ni ne remonte ses passages vers
+Fluvia, et **il n'existe pas de « mode dégradé » ITBOX utilisable sur un site**. Cet article décrit
+uniquement ce que le **serveur** Fluvia sait faire pour accueillir de telles bornes, et ce qui a été
+éprouvé avec une borne **simulée**. Il ne dit rien du comportement du matériel réel.
 
-## Ce qui est prêt côté Fluvia
+## Ce que le serveur Fluvia sait faire
 
-Une borne (un « terminal d'accès ») s'enrôle dans l'onglet **Terminaux** de l'écran Accès, avec la
-référence de son concentrateur. Elle reçoit un jeton qui ne lui donne accès qu'aux portes de ce
-concentrateur. Avec ce jeton, elle peut :
+Un terminal d'accès (borne) s'enrôle dans l'onglet **Terminaux** de l'écran Accès, avec la
+référence de son concentrateur. Il reçoit un jeton qui ne lui donne accès qu'aux portes de ce
+concentrateur. Avec ce jeton, un terminal peut appeler Fluvia pour :
 
 - **télécharger une liste locale** des droits valides et des supports révoqués, d'abord en entier
   puis par mises à jour successives (seuls les changements depuis la dernière version) ;
@@ -31,7 +32,8 @@ concentrateur. Avec ce jeton, elle peut :
   temps.
 
 La liste locale indique aussi, pour un **titre de groupe**, combien de personnes un passage fait
-entrer : une borne coupée du réseau accorde donc le bon nombre de passages.
+entrer. Une borne qui appliquerait cette liste saurait donc accorder le bon nombre de passages ;
+Fluvia ne l'a vérifié qu'avec une borne simulée.
 
 L'onglet **Terminaux** affiche, pour chaque borne enrôlée, l'heure de son dernier appel et s'il a
 réussi.
@@ -46,20 +48,23 @@ Fluvia :
   n'ont pas à être réencodés ;
 - **décision de passage** : la même règle que le contrôle en ligne (révocation, zones, horaires,
   anti-retour, crédit, jauge, titre de groupe) ;
-- **décision hors connexion** sur la liste locale, et remontée en lot au retour du réseau ;
+- **décision hors connexion** sur la liste locale (support connu, non révoqué, porte autorisée,
+  période de validité, crédit suffisant pour le groupe), et remontée en lot au retour du réseau. Les
+  autres règles (anti-retour, horaires, jauge) ne sont tranchées qu'au rejeu par Fluvia, qui garde le
+  dernier mot ;
 - **encodage au comptoir** : lire le badge posé sur l'encodeur et, si le poste le sait, y écrire
   l'autorisation avant de l'appairer.
 
-Cette base est éprouvée avec une borne et un encodeur **simulés**, jamais encore avec un matériel
-réel.
+Cette base est éprouvée avec une borne et un encodeur **simulés**, jamais avec un matériel réel.
 
 ## Ce qui n'est pas encore livré
 
-- **Le pilote ITBOX / SmartAccess.** Le protocole d'échange avec ce matériel doit être fourni par
-  l'intégrateur (IT Cotation). Tant qu'il ne l'est pas, Fluvia ne commande l'ouverture d'aucune porte
-  physique : la commande d'ouverture passe par un simulateur.
-- **Le basculement automatique d'une borne en mode dégradé** dépend du logiciel embarqué dans la
-  borne, pas de Fluvia.
+- **Le pilote ITBOX / SmartAccess**, en cours d'intégration avec IT Cotation, qui doit fournir le
+  protocole d'échange avec ce matériel. Tant qu'il n'est pas livré, Fluvia ne commande l'ouverture
+  d'aucune porte physique : la commande d'ouverture passe par un simulateur.
+- **Tout comportement du matériel ITBOX en cas de coupure** (quand et comment une borne bascule sur
+  sa liste locale, ce qu'elle fait des passages en attente) : Fluvia ne le connaît pas et ne le
+  promet pas. Il sera décrit une fois le pilote livré et essayé sur un site.
 - **Le poste d'encodage du comptoir** : le modèle d'encodeur n'est pas encore connu. En attendant, un
   badge s'appaire depuis l'onglet **Badges** en saisissant son numéro (ou en le lisant avec un
   lecteur USB qui le tape dans le champ).
@@ -72,6 +77,7 @@ réel.
 
 ## À savoir pour le jour où une borne sera branchée
 
-Une borne qui travaille sur sa liste locale ne connaît un blocage qu'à sa **synchronisation
-suivante**. Un support bloqué entre deux synchronisations peut donc encore passer sur cette borne :
-le passage remonte alors **en conflit**, et c'est là qu'il faut regarder en cas de litige.
+Par construction, une liste locale n'est qu'une photographie : un blocage décidé après sa dernière
+synchronisation n'y figure pas. Un support bloqué entre deux synchronisations pourrait donc encore
+passer sur une borne qui décide sur cette liste ; Fluvia marquerait alors le passage **en conflit**
+à la remontée, et c'est là qu'il faudrait regarder en cas de litige.
