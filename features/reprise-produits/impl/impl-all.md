@@ -15,7 +15,7 @@
 
 <!-- Coche au fur et à mesure. Ne modifie jamais une étape déjà « fait » : crée une nouvelle étape. -->
 
-- [ ] Étape 0 — porte : #383 fusionnée (précondition de 7 à 10)
+- [x] Étape 0 — porte : #383 fusionnée (précondition de 7 à 10) — fusionnée, constaté le 10/12/2026
 - [x] Étape 1 — `off_produit.import_batch_ref`, migration à la main (G-4, G-7)
 - [x] Étape 2 — `SearchLabelProjector` partagé (G-4)
 - [x] Étape 3 — `ProductReferenceChecker`, 13 colonnes (G-7)
@@ -53,6 +53,19 @@
 ## Journal de Rétropropagation
 
 <!-- Rempli par /verifier-specs : date, écart trouvé, décision prise, fichier spec modifié. -->
+
+- **10/12/2026, E1.** Écart : le rapport après application n'était pas conservé (code généré visible une fois) ; ajouté `ImportBatch.report` (clé 0 = résumé), groupe `import_batch:read_content`, remis à nul à l'annulation, bouton « Rapport », migration JSON nullable. Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-5, Contraintes.
+- **10/12/2026, E2.** Écart : catégorie portée par plusieurs catégories = ambiguë, erreur (sinon choix arbitraire). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-3.
+- **10/12/2026, E3.** Écart : fichier > 5 000 lignes refusé en bloc (ligne 0), arbitrage sécurité du 02/12. Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-1.
+- **10/12/2026, E4.** Écart : produit connu mais plus rattaché au seul établissement du lot : ignoré, message neutre (cloisonnement). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-6.
+- **10/12/2026, E5.** Écart : code fourni limité à `[A-Za-z0-9._-]`, 64 caractères (revue adversariale). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-5.
+- **10/12/2026, E6.** Écart : bornes de longueur et numériques, cohérence des entrées, refus des préfixes de formule, casse ignorée pour canaux et périodicité (revue sécurité). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-2.
+- **10/12/2026, E7.** Écart : rejeu : colonne facultative vide conserve la valeur, `type` et `code` ignorés, facettes sur le type réel, produit disparu recréé. Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-6.
+- **10/12/2026, E8.** Écart : annuler le lot d'origine supprime les produits même mis à jour par un rejeu ; contrôle refait sous verrou ; plafond 5 000 valable à l'annulation. Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-7.
+- **10/12/2026, E9.** Écart : valeurs `guichet`, `en_ligne`, `borne` (enum `Canal`). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-2 `canaux`.
+- **10/12/2026, E10.** Écart : sans `offre.creer`, lots de produits invisibles en lecture (404, absents de la liste) ; actions en 403 (D139). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : G-8.
+- **10/12/2026, E11.** Écart : #383 fusionnée : `RowWarningsInterface` / `ImportBatch.warnings`. Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : Contraintes (Avertissements).
+- **10/12/2026, E12.** Écart : ajout du test : rôle personnalisé sans `offre.creer` ne peut plus reprendre de produits (contrepartie de D139). Décision : spec corrigée, validée par Maxime (« Tout reporter »). Section modifiée : Critères d'acceptation G-8.
 
 ## Arbitrage de Maxime du 02/12/2026 : sondage des codes produits
 
