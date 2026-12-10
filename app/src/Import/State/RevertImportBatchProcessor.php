@@ -59,7 +59,9 @@ final class RevertImportBatchProcessor implements ProcessorInterface
         $rowImporter = $this->registry->forType($type);
 
         if ($rowImporter->isReferenced($data->getId())) {
-            throw new ConflictHttpException('Des lignes de ce lot ont été utilisées depuis (spec §5) : annulation refusée.');
+            // Message volontairement sans détail (#364) : un client repris peut porter une carte d'un autre
+            // établissement du groupe, et l'annulation ne dit pas lequel. La piste est donnée sans la nommer.
+            throw new ConflictHttpException('Des lignes de ce lot ont été utilisées depuis (une vente, un abonnement, ou une carte rattachée à un client repris) : annulation refusée. Si des cartes sont rattachées à des clients de ce lot, annulez d\'abord les lots de cartes concernés, ou détachez ces cartes depuis la fiche client.');
         }
 
         $this->em->wrapInTransaction(function () use ($rowImporter, $data): void {

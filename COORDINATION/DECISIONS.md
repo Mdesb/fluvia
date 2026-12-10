@@ -4015,3 +4015,22 @@ passe à `skipped`, motif `module_disabled`, et **ne repart pas d'elle-même** q
 daté (« aquagym samedi ») republié des jours plus tard sur le fil public d'un client serait faux, et un doublon paru
 ne se rattrape pas. La republier est un geste humain : un nouveau message. À l'inverse, une relance de paiement
 laissée en attente pendant l'extinction part au premier passage après le rallumage.
+
+## D138 — Une carte peut avoir une fiche client pour porteur (CQ-0) : lien facultatif, cloisonné par groupe, lu par établissement
+
+**Décidé par Maxime le 29/11/2026 (CP-1 de `features/cq0-porteur-droit-acces`, option D3-B de la PR #356) ; livré par la branche `feature/cq0-porteur-droit-acces`.**
+
+**Ce qui est décidé.**
+- **Le porteur est la fiche client** (`DroitAcces.holder` → `Client`), pas le bénéficiaire : il suffit à la reprise et à la fiche ; le bénéficiaire viendra avec les cartes de séances nominatives (CQ-6). Le lien reste **facultatif** (D24) : une carte au porteur ne change pas.
+- **Invariant serveur** : le client est du **groupe** de l'établissement de la carte, contrôlé dans l'entité, échec fermé.
+- **Reprise** : une référence client introuvable ou ambiguë **n'empêche pas** la reprise — la carte est reprise au porteur, la ligne signalée (avertissement, non bloquant). Un lot de clients ne s'annule plus tant qu'une carte y est rattachée.
+- **Vente** : une vente à un client identifié pose le lien à la première projection du billet ; pas de rétro-population des ventes passées.
+- **Fiche client** : les cartes **de tout le groupe**, mais seulement celles des établissements où l'agent lit les accès ; rattacher ou détacher exige `crm.modifier` **et** `acces.appairer` sur l'établissement de la carte.
+- **Export RGPD** : toutes les cartes de la personne, sans filtre par établissement (exhaustivité de l'art. 15), réservé à `crm.rgpd_gerer`.
+
+**Pourquoi une association Doctrine, et non un `?Uuid` nu.** L'annulation d'un lot de clients repose sur `ReverseReferenceChecker`, qui ne voit que les associations ; la clé étrangère protège en plus la base. Le précédent existe (`Membership.payeur`). D2 tient pour les comportements : Crm ne touche jamais `DroitAcces`, il passe par le port `ClientCardsInterface`, implémenté dans Accès.
+
+**Contreparties.**
+- Accès dépend du mapping de Crm (assumé, nommé dans le docblock de `DroitAcces`).
+- Le lien ne suit pas une **fusion** de fiches (comme `Vente.client` et `Membership.payeur`), et une fiche peut être **anonymisée** par la conservation alors que sa carte reprise reste valable : le lien demeure, vers une fiche sans identité. Deux suites possibles, non ouvertes.
+- La lecture « tout le groupe » coûte environ trois requêtes par établissement du groupe à chaque ouverture de la fiche (mesuré : 59 pour 18 sites).

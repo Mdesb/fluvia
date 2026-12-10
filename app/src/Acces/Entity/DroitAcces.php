@@ -9,6 +9,7 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use App\Acces\Enum\StatutProjectionDroit;
 use App\Acces\Enum\TypeDroitAcces;
+use App\Crm\Entity\Client;
 use App\Organisation\Entity\Etablissement;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -26,6 +27,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'acces_droit_acces')]
 #[ORM\Index(columns: ['updated_at'], name: 'idx_droit_acces_updated_at')]
+#[ORM\Index(columns: ['holder_id'], name: 'idx_droit_acces_holder')]
 #[ApiResource(
     shortName: 'DroitAcces',
     operations: [
@@ -178,6 +180,21 @@ class DroitAcces
     /** Le lot de reprise qui a cree ce droit — un `?Uuid` nu, jamais une relation Doctrine (D2). */
     #[ORM\Column(type: UuidType::NAME, nullable: true)]
     private ?Uuid $importBatchRef = null;
+
+    /**
+     * Le porteur de la carte : une fiche client, facultatif (D24 — une carte d'entrées reste volontiers
+     * au porteur). Une association Doctrine et non un `?Uuid` nu, pour que `ReverseReferenceChecker` la
+     * voie (annuler un lot de clients refuse tant qu'une carte y pend) et que la clé étrangère protège
+     * la base ; précédent : `Membership.payeur`.
+     *
+     * ⚠ SANS `#[Groups]`, ET C'EST VOULU (G-9) : le porteur ne sort ni au terminal, ni à l'API
+     * partenaire, ni dans `droit:read`. Il n'est pas non plus dans `AccessProjectionVersionListener::RIGHT_FIELDS` :
+     * le poser ne change aucune décision de porte. Contrepartie : un contrôleur ne sait pas qui porte
+     * la carte, il lit la fiche client.
+     */
+    #[ORM\ManyToOne(targetEntity: Client::class)]
+    #[ORM\JoinColumn(nullable: true)]
+    private ?Client $holder = null;
 
     /**
      * Dernière modification de ce que ce droit fait décider à une porte (statut, fenêtre, crédit,
@@ -394,11 +411,65 @@ class DroitAcces
         return $this->etablissement;
     }
 
+    /**
+     * Un droit qui a déjà un porteur ne change d'établissement que dans le groupe de ce porteur :
+     * sinon la carte resterait rattachée à la fiche d'un autre groupe (revue sécurité, étape 1).
+     */
     public function setEtablissement(?Etablissement $etablissement): self
     {
+        if ($this->holder !== null) {
+            $previous = $this->etablissement;
+            $this->etablissement = $etablissement;
+            try {
+                $this->assertCanBeHeldBy($this->holder);
+            } catch (\LogicException|\DomainException $e) {
+                $this->etablissement = $previous;
+                throw $e;
+            }
+
+            return $this;
+        }
         $this->etablissement = $etablissement;
 
         return $this;
+    }
+
+    public function getHolder(): ?Client
+    {
+        return $this->holder;
+    }
+
+    /**
+     * Pose ou retire le porteur. Le contrôle de groupe (D-2) est ici, dans l'entité : tout chemin
+     * ORM le subit, y compris ceux écrits demain.
+     *
+     * @throws \DomainException  si le client n'est pas du groupe de l'établissement du droit
+     * @throws \LogicException   si le droit n'a pas encore d'établissement
+     */
+    public function setHolder(?Client $holder): self
+    {
+        if ($holder !== null) {
+            $this->assertCanBeHeldBy($holder);
+        }
+        $this->holder = $holder;
+
+        return $this;
+    }
+
+    /**
+     * Le client appartient-il au groupe de l'établissement de ce droit ? Échec FERMÉ : un groupe
+     * inconnu d'un côté ou de l'autre refuse (on ne devine pas un cloisonnement).
+     */
+    public function assertCanBeHeldBy(Client $client): void
+    {
+        if ($this->etablissement === null) {
+            throw new \LogicException("Un droit sans établissement ne peut pas recevoir de porteur : posez l'établissement d'abord.");
+        }
+        $group = $this->etablissement->getRegion()?->getGroupe();
+        $clientGroup = $client->getGroupe();
+        if ($group === null || $clientGroup === null || (string) $group->getId() !== (string) $clientGroup->getId()) {
+            throw new \DomainException("Ce client n'appartient pas au groupe de l'établissement de la carte.");
+        }
     }
 
     public function getSynchroniseLe(): ?\DateTimeImmutable
