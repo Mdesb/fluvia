@@ -160,6 +160,17 @@ class ImportBatch
     #[Groups(['import_batch:read'])]
     private ?array $warnings = null;
 
+    /**
+     * @var array<int,string>|null ligne => message ; clé 0 = résumé. Posé après application par les seuls
+     *                             types qui rendent compte ligne à ligne (produits : code final de chaque ligne) ;
+     *                             `null` pour les autres. Ne contient que des données du lot lui-même.
+     *                             Remis à `null` par l'annulation (il décrirait des produits supprimés).
+     *                             Groupe `read_content` : jusqu'à 5000 lignes, hors de la collection comme `content`.
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    #[Groups(['import_batch:read_content'])]
+    private ?array $report = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     #[Groups(['import_batch:read'])]
     private \DateTimeImmutable $createdAt;
@@ -328,6 +339,20 @@ class ImportBatch
     public function setWarnings(?array $warnings): self
     {
         $this->warnings = $warnings;
+
+        return $this;
+    }
+
+    /** @return array<int,string>|null */
+    public function getReport(): ?array
+    {
+        return $this->report;
+    }
+
+    /** @param array<int,string>|null $report */
+    public function setReport(?array $report): self
+    {
+        $this->report = $report;
 
         return $this;
     }

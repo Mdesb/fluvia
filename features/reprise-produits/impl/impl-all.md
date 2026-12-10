@@ -24,8 +24,8 @@
 - [x] Étape 6 — `ProductRowImporter` + `ImportType::Products` (G-1 à G-7)
 - [x] Étape 7 — droits `offre.creer` (G-8)
 - [x] Étape 8 — avertissements du rejeu (G-6, G-9)
-- [ ] Étape 9 — rapport après application (G-5, G-9)
-- [ ] Étape 10 — écran (G-9)
+- [x] Étape 9 — rapport après application (G-5, G-9)
+- [x] Étape 10 — écran (G-9)
 - [ ] Étape 11 — clôture
 
 ## Journal de Session
@@ -108,3 +108,11 @@
 - Étape 8 : `warnings()` dans `ProductRowImporter` (publié / archivé / hors établissement, message neutre) ; vide au-delà de `MAX_ROWS`. Un produit disparu n'est pas sauté (recréé) : pas d'avertissement.
 - Corrections après revue adversariale : filtre de type de `ImportScopeExtension` appliqué sauf POST explicite (opération nulle = filtre) ; établissement actif contrôlé (422) avant le guard à la validation ; tests ajoutés (lecture inter-établissements avec témoin, `subscribers`/`card_credits` valides sans `offre.creer`, `warnings()` > 5000 lignes sans requête avec témoin, produit disparu avec témoin publié, extension à opération nulle).
 - **Constat « qui porte `offre.creer` en production » (mesuré dans migrations, `InstallPlatformCommand`, `ProvisioningService`, fixtures) :** la permission est créée par `Version20260814164700`. Le rôle modèle « Administrateur d'établissement » (`Version20260824233000`) porte `*.*` ; `ProvisioningService` et `InstallPlatformCommand` en copient les permissions : les administrateurs provisionnés ont donc `offre.creer`. `Version20260826170000` accorde le module `offre` entier à des profils de démonstration (Caissier, Responsable de site, Agent d'accueil réservation, Gestionnaire boutique) si ces rôles existent. « Administrateur groupe » n'a `offre.*` que par `OffreFixtures` (fixtures, pas de migration), et son `*.lire` ne couvre pas `creer`. Donc des rôles réels l'ont : rien n'est changé. Conséquence à savoir : des rôles personnalisés sans `offre.creer` ne pourront plus reprendre de produits.
+
+### Étapes 9 et 10 (10/12/2026)
+- Étape 9 : `ImportBatch.report` (JSON nullable), migration `Version20261210090000` écrite à la main (`ALTER TABLE import_batch ADD report JSON DEFAULT NULL`, identique au `--dump-sql`). Après application, `--dump-sql` ne montre plus que la dérive étrangère `finance_treasury_cash_alert`. `ProductRowImporter::apply()` pose le rapport : par ligne « produit créé / mis à jour, code X » ou « ignorée », clé 0 = résumé. Autres types : `report` nul (omis du JSON). Test : `ProductReportTest` (3 tests).
+- Étape 10 : `frontend/src/api/importTypes.js` (`TYPES`, `COLONNES` avec `products`, `AIDE_PRODUITS`, `splitImportReport` qui s'appuie sur `formatImportWarnings`) + test `node --test`. `Imports.jsx` importe le module ; après « Appliquer », la fenêtre de rapport s'ouvre avec le résumé et le code de chaque ligne (nœuds texte). L'astuce « zone d'accès » ne vaut plus que pour `subscribers`/`card_credits`.
+- Écarts : pas de script `lint` dans `frontend/package.json` (non lancé) ; `npm ci` a installé `node_modules` (build vert).
+- Corrections après revue adversariale (relecteur + security-reviewer, 10/12/2026) : `report` passe au groupe `import_batch:read_content` (Get et appliquer ; hors collection, jusqu'à 5000 lignes) ; l'annulation remet `report` à `null` (il décrirait des produits supprimés) ; l'écran n'affiche le rapport que d'un lot `applied` et offre un bouton « Rapport » sur un lot de produits appliqué sans avertissement (sinon le code généré n'était visible qu'une fois). Tests ajoutés : collection sans `report` (témoin : l'item le porte), annulation qui l'efface en base (témoin : présent avant). `tests/Import` + `tests/Offre` : 314 OK.
+- Constat hors périmètre (security-reviewer), à arbitrer par Maxime : `isCodeTaken` est global, donc un utilisateur ayant `offre.creer` peut sonder, par « le code X est indisponible », l'existence d'un code produit d'un autre établissement. Préexistant aux étapes 9-10, borné par le plafond de 5000 lignes.
+- Limite connue : le rapport d'un lot de rejeu B reste affiché si l'on annule ensuite le lot d'origine A (qui supprime les produits, cf. notes de l'étape 6).

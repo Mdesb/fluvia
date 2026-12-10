@@ -179,10 +179,16 @@ final class ProductRowImporter implements RowImporterInterface, RowPermissionsIn
         $reservation = new ProductCodeReservation($fileCodes);
 
         $created = 0;
+        $updated = 0;
+        $skipped = 0;
+        $report = [];
         $now = new \DateTimeImmutable();
         foreach ($reads as $data) {
             $known = $this->lookup->findKnownProduct($establishment, $data->externalRef);
             if ($known !== null && $this->isSkipped($known)) {
+                ++$skipped;
+                $report[$data->lineNumber] = sprintf('ligne %d : ignorée (produit déjà publié, archivé ou hors établissement).', $data->lineNumber);
+
                 continue;
             }
 
@@ -196,6 +202,8 @@ final class ProductRowImporter implements RowImporterInterface, RowPermissionsIn
                     $ref->setImportBatchRef($batch->getId());
                     $ref->setUpdatedAt($now);
                 }
+                ++$updated;
+                $report[$data->lineNumber] = sprintf('ligne %d : produit mis à jour, code %s.', $data->lineNumber, $known->product->getCode());
 
                 continue;
             }
@@ -230,7 +238,12 @@ final class ProductRowImporter implements RowImporterInterface, RowPermissionsIn
             $this->em->persist($product);
             $this->em->persist(new ImportedEntityRef($establishment, ImportType::Products, $data->externalRef, $product->getId(), $batch->getId()));
             ++$created;
+            $report[$data->lineNumber] = sprintf('ligne %d : produit créé, code %s.', $data->lineNumber, $code);
         }
+
+        $report[0] = sprintf('%d produit(s) créé(s), %d mis à jour, %d ignoré(s).', $created, $updated, $skipped);
+        ksort($report);
+        $batch->setReport($report);
 
         return $created;
     }

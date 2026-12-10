@@ -76,6 +76,8 @@ final class RevertImportBatchProcessor implements ProcessorInterface
             $rowImporter->revert($data->getId());
 
             $data->setStatus(ImportBatchStatus::Reverted);
+            // Le rapport décrirait des produits que l'annulation vient de supprimer.
+            $data->setReport(null);
 
             $this->em->flush();
         });
