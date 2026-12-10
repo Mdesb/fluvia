@@ -11,6 +11,8 @@ use App\Offre\Entity\Produit;
 use App\Offre\Entity\TypeProduit;
 use App\Offre\Enum\AxeCategorie;
 use App\Organisation\Entity\Etablissement;
+use App\Securite\Entity\Permission;
+use App\Securite\Entity\Role;
 use App\Tests\Import\ImportApiTestCase;
 
 /** Base commune des tests de la reprise des produits : types, catégories, CSV, application d'un lot. */
@@ -30,6 +32,19 @@ abstract class ProductImportTestCase extends ImportApiTestCase
         ] as $code => $facets) {
             $this->em()->persist((new TypeProduit())->setCode($code)->setLibelle($code)->setFacettes($facets));
         }
+        $this->em()->flush();
+
+        // G-8 : un lot de produits exige `offre.creer` en plus de `import.*` ; l'administrateur du socle l'a ici.
+        $this->grantOfferCreate($this->entite(Role::class, ['nom' => 'Administrateur groupe']));
+    }
+
+    /** `offre.creer` (créée au besoin) ajoutée au rôle ; le rôle est persisté et vidé du cache. */
+    protected function grantOfferCreate(Role $role): void
+    {
+        $permission = $this->em()->getRepository(Permission::class)->findOneBy(['module' => 'offre', 'action' => 'creer'])
+            ?? (new Permission())->setModule('offre')->setAction('creer');
+        $this->em()->persist($permission);
+        $role->addPermission($permission);
         $this->em()->flush();
     }
 

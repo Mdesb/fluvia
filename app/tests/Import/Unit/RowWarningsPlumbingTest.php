@@ -13,6 +13,7 @@ use App\Import\Enum\ImportType;
 use App\Import\Port\ImportFileParserInterface;
 use App\Import\Port\RowImporterInterface;
 use App\Import\Port\RowWarningsInterface;
+use App\Import\Service\ImportPermissionGuard;
 use App\Import\Service\RowImporterRegistry;
 use App\Import\State\ValidateImportBatchProcessor;
 use App\Organisation\Entity\Etablissement;
@@ -152,7 +153,7 @@ final class RowWarningsPlumbingTest extends TestCase
         $parser->method('supports')->willReturn(true);
         $parser->method('parse')->willReturn(new ParsedImportBatch([new ParsedImportRow(2, ['externalref' => 'A'])]));
 
-        $processor = new ValidateImportBatchProcessor($em, $contexte, $parser, new RowImporterRegistry([$importer]), $this->createStub(Security::class));
+        $processor = new ValidateImportBatchProcessor($em, $contexte, $parser, new RowImporterRegistry([$importer]), $this->createStub(Security::class), new ImportPermissionGuard([$importer], $this->createStub(Security::class)));
 
         $batch = (new ImportBatch())->setType(ImportType::Customers)->setFileName('a.csv')->setMimeType('text/csv')->setContent(base64_encode("externalRef\nA\n"));
 
