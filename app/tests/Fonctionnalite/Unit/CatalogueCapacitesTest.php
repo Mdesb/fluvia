@@ -57,6 +57,18 @@ final class CatalogueCapacitesTest extends TestCase
         self::assertNotNull($catalogue->trouve('marketing'));
     }
 
+    public function testHebergementEtRestaurationRetiresStayRestePresentMaisNonVendable(): void
+    {
+        $catalogue = new CatalogueCapacites();
+
+        self::assertNull($catalogue->trouve('lodging'));
+        self::assertNull($catalogue->trouve('dining'));
+        // Témoin positif : `trouve()` répond, et `peutServir` aussi.
+        self::assertNotNull($catalogue->trouve('stay'));
+        self::assertFalse($catalogue->trouve('stay')->peutServir);
+        self::assertTrue($catalogue->trouve('marketing')->peutServir);
+    }
+
     public function testChaqueDescripteurPorteUnLibelleUneDescriptionEtUneCategorieNonVides(): void
     {
         $catalogue = new CatalogueCapacites();

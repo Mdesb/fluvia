@@ -1880,7 +1880,6 @@ const NOM_MODULE = {
   fidelite: 'Fidélité',
   finance: 'Achats & trésorerie',
   fonctionnalite: 'Modules en service',
-  lodging: 'Hébergement',
   musee: 'Musée',
   ocr: 'Lecture automatique de documents',
   offre: 'Catalogue & offres',

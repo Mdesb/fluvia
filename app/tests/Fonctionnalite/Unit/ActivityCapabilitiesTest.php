@@ -98,6 +98,22 @@ final class ActivityCapabilitiesTest extends TestCase
         );
     }
 
+    /** Stay survit au retrait de l'activité d'hébergement : règle propre, aucune activité ne l'allume. */
+    public function testStayResteActivableSansActivite(): void
+    {
+        self::assertNotNull(CapaciteCode::tryFrom('stay'), 'témoin : le code existe');
+        self::assertNull(CapaciteCode::tryFrom('lodging'));
+        self::assertNull(CapaciteCode::tryFrom('dining'));
+        self::assertNull(EstablishmentActivity::tryFrom('lodging'));
+        self::assertNull(EstablishmentActivity::tryFrom('dining'));
+        self::assertCount(7, EstablishmentActivity::cases());
+
+        foreach (EstablishmentActivity::cases() as $activity) {
+            self::assertNotContains(CapaciteCode::Stay, ActivityCapabilities::of($activity));
+        }
+        self::assertSame(CapabilityCoverage::OwnRule, ActivityCapabilities::coverageOf(CapaciteCode::Stay));
+    }
+
     /**
      * Les cinq capacites qui portent un nom de verticale sont classees comme telles — et par
      * delegation, pas par recopie. Si `CatalogueCapacites::estVerticale()` changeait d'avis, ce

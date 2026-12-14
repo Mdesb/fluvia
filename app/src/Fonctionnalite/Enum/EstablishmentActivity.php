@@ -6,7 +6,8 @@ namespace App\Fonctionnalite\Enum;
 use App\Membership\Entity\Membership;
 
 /**
- * Les neuf types d'activite de D15.
+ * Les types d'activite de D15 — sept depuis le retrait d'hebergement et de restauration
+ * (14/12/2026, decision de Maxime ; voir COORDINATION/DECISIONS.md).
  *
  * D15 (22/08) : « Neuf types d'activite couvrent l'ensemble des metiers evoques — billetterie/entree,
  * reservation de ressource, abonnement, location de materiel, vente de produits, cours/encadrement,
@@ -34,11 +35,6 @@ use App\Membership\Entity\Membership;
  * l'EXPLOITANT a Fluvia — ce qu'il nous paie. Ici il s'agit de l'abonnement de l'ADHERENT a son
  * club. Reutiliser le mot mettrait deux notions d'argent opposees sous le meme nom, au coeur du
  * modele.
- *
- * ⚠ **`Lodging` ET `Dining` EXISTENT AUSSI DANS `CapaciteCode`.** Ce n'est pas une collision
- * technique — deux enumerations, deux colonnes — mais une collision de LECTURE : un controle qui
- * chercherait la chaine `'lodging'` ne saurait pas laquelle des deux il regarde. Tout controle sur
- * cette enumeration lit donc les CAS (`case Lodging`), jamais les valeurs nues.
  */
 enum EstablishmentActivity: string
 {
@@ -63,12 +59,6 @@ enum EstablishmentActivity: string
     /** Prestation sur rendez-vous : visite guidee, seance, soin. */
     case Appointment = 'appointment';
 
-    /** Hebergement a la nuitee. */
-    case Lodging = 'lodging';
-
-    /** Restauration servie sur place. */
-    case Dining = 'dining';
-
     /** Le libelle montre a l'exploitant quand on lui demande ce qu'il fait. */
     public function label(): string
     {
@@ -80,8 +70,6 @@ enum EstablishmentActivity: string
             self::ProductSale => 'Vente de produits',
             self::Coaching => 'Cours et encadrement',
             self::Appointment => 'Rendez-vous',
-            self::Lodging => 'Hébergement',
-            self::Dining => 'Restauration',
         };
     }
 }

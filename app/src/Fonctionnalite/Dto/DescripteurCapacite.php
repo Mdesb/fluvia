@@ -35,17 +35,12 @@ final class DescripteurCapacite
         /**
          * ⚠ CE MODULE PEUT-IL SERVIR À QUELQUE CHOSE AUJOURD'HUI ?
          *
-         * Trois capacités du catalogue sont **activables et facturées au mois** sans pouvoir rendre
+         * Des capacités du catalogue sont **activables et facturées au mois** sans pouvoir rendre
          * le moindre service. Recompté le 04/09 par `bin/garde-fou-modules-non-servables.php`, qui
          * compte les occurrences de `#[ORM\Entity]` et `#[ApiResource]` — contre `padel` pris comme
          * témoin positif (15 entités, 17 ressources, des écrans) :
          *
-         *     lodging   0 entité · 0 ressource · 0 écran   il ne peut pas enregistrer une chambre
          *     stay      2 entités · 2 ressources · 0 écran   le serveur existe, personne ne s'en sert
-         *     dining    2 entités · 1 ressource · 0 écran   même situation
-         *
-         * `lodging` ne peut pas enregistrer une seule chambre : ses cinq fichiers sont des classes
-         * de domaine pures.
          *
          * ⚠ §8.1 annonçait d'autres chiffres (« stay : 9 entités ») avec un autre comptage — le même
          * qui donne 36 entités à Padel là où les attributs en montrent 15. Je les avais recopiés sans

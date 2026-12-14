@@ -54,10 +54,9 @@ enum CapaciteCode: string
     //
     // ⚠ LES VALEURS NE SONT PAS CHOISIES ICI. Elles doivent etre exactement ce que
     // `ModuleManifest::capability()` rend, sinon on ajoute neuf codes qui n'allument rien. C'est
-    // pourquoi `lodging` et `stay` sont en anglais au milieu de douze codes francais : c'est subi.
+    // pourquoi `stay` est en anglais au milieu de douze codes francais : c'est subi.
     // Le garde-fou n°40 verifie desormais cette correspondance dans les deux sens.
     case Finance = 'finance';
-    case Lodging = 'lodging';
     case Musee = 'musee';
     case Padel = 'padel';
     case Patinoire = 'patinoire';
@@ -66,15 +65,6 @@ enum CapaciteCode: string
     case Connecteurs = 'connecteurs';
     case Sport = 'sport';
     case Stay = 'stay';
-
-    /**
-     * Ajoutee le 01/09/2026 a la demande de `claude-F`, dont le garde-fou n°41 refusait le commit.
-     *
-     * `DiningModule` la declare ; sans elle, `Fonctionnalites::definir()` la refuse et
-     * `ModuleAccess::hasModule()` rend faux pour toujours — le module serait present et
-     * definitivement inaccessible, exactement l'etat ou se trouvaient les neuf autres ce matin.
-     */
-    case Dining = 'dining';
 
     // ── Ajoutees le 20/10/2026 (recentrage sur la billetterie, decision de Maxime) ─────────────
     //
