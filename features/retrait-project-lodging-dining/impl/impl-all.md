@@ -1,6 +1,6 @@
 # Suivi d'implémentation — <nom-fonctionnalite>
 
-**État :** build <!-- discovery → spec → plan → build → review → done -->
+**État :** review <!-- discovery → spec → plan → build → review → done -->
 **Branche :** feature/<nom>
 **Spec :** features/<nom>/specs/spec-<nom>.md
 **Plan :** features/<nom>/plans/plan-<nom>.md
@@ -19,6 +19,11 @@
 - [x] Étape 2 — `RetraitModulesMigrationTest` (couvre G-5)
 - [x] Étape 3 — Retrait de Project, serveur et écran (G-1, G-2, G-4, G-6) — non commitée
 - [x] Étape 4 — Retrait de Lodging et Dining, activités, Stay reclassé (G-1, G-2, G-3, G-4, G-6) — non commitée
+- [x] Étapes 3-4 commitées (`ba37d87a`, `9ffec218`)
+- [x] Étape 5 — Test de bout en bout après purge (G-5) — `a78119e2`
+- [x] Étape 6 — Commentaires résiduels et audit G-1 (G-1) — `a78119e2`
+- [x] Étape 7 — Docs, CODEOWNERS, D140 (G-7) — `57f2a571`
+- [x] Étape 8 — Vérification finale (suite complète, garde-fous, dérive, build)
 
 ## Journal de Session
 
@@ -39,6 +44,7 @@
 - Résidus voulus : `'lodging'` comme nature de charge de Compta (`ExpenseAccountMapping*`, sans rapport), tests d'absence, témoin de chaîne de `garde-fou-modules-non-servables.php:275` (gardé selon le plan), docblocs historiques de `bin/garde-fou-modules-non-servables.php` et `garde-fou-capacites-de-module.php` -> étape 6.
 - Étape 5 (14/12/2026) : `tests/Fonctionnalite/Api/RetraitModulesApresMigrationTest.php` (nouveau, classe séparée de l'étape 2), vert, 2 tests / 45 assertions. Avec purge : abonnement dont la formule, les options et les items citaient project/lodging/dining et métier portant lodging/dining/entry ; après `up()` le métier se charge (seule `entry` reste), `OfferCatalog` ne vend plus aucun des trois (témoin : `reservation` y est), la facture a 2 lignes sans code retiré, `ProvisioningService` rend Completed avec reservation/stay/controle_acces actifs. Sans purge (témoin du piège) : les trois codes redeviennent vendables, la facture dépasse 2 lignes, `ValueError` au chargement du métier, `InvalidArgumentException` au provisionnement.
 - Étape 6 (14/12/2026) : commentaires seulement, 12 fichiers (ActivityType, FollowUpProvider, RelanceTest, ModuleGuardCoverageTest, MembershipModule, MembershipScopeExtension, SeedSellableOptionsCommand, SellableModulesSource, WebsiteController, Liste.jsx, docblocs de bin/garde-fou-capacites-de-module.php et garde-fou-modules-non-servables.php). Historique (incident du 05/09, mesures du 04/09) gardé avec une note de retrait plutôt que réécrit ; EstablishmentActivity:14 (citation de D15) gardée. Audit G-1 : 168 occurrences sur origin/main (témoin positif) -> 38 sur la branche, toutes justifiées (Compta `lodging` nature de charge ; tests d'absence/migration ; commentaires disant le retrait), aucune à corriger. Suite ciblée 393 tests verts ; garde-fous : 3 échecs sur 62 sur la machine locale en PHP 8.3 (les mêmes qu'aux étapes 3-4 : Manifeste vs catalogue, Filtres déclarés, n°33 instrument mort) ; à relancer en PHP 8.4 avant CP-3. `ecart.ligne-de-base.json` (clé `projects`) et `AppShell.jsx: 1` de la ligne de base d'espacement : non traités (hors périmètre commentaires), au prochain regel de l'écart.
+- Étape 8 (14/12/2026). Suite PHP complète (`./infra/test-stack.sh run retrait1`, HEAD `a78119e2`) : OK, 3361 tests, 25734 assertions, 54 min (un premier passage coupé par l'arrêt de dockerd, relancé en entier). Build Vite vert. `./bin/garde-fous.sh` hôte : 3 échecs sur 62, les mêmes (PHP 8.3) ; relancés en PHP 8.4 dans l'image `billetterie-preprod-php` : n°33 « Appels du frontal dans le vide » OK (1007 routes, 631 appels, 0 sans route), « Filtres déclarés » OK (344 propriétés) ; « Manifeste vs catalogue » est `ManifestCatalogueTest`, vert en CI. Dérive de schéma : `bin/verifier-derive-schema.sh` meurt à 128 Mo en compilant le conteneur (environnement) ; copie du script avec `memory_limit=1G` : 132 instructions (77 renommages d'index, 21 suppressions, 62 changements), dont aucune ne cite project/lodging/dining ; mesurée à l'identique sur `origin/main` (132, témoin) : ce chantier n'ajoute aucune dérive.
 
 ## Journal de Rétropropagation
 
