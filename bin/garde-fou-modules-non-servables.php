@@ -7,6 +7,10 @@ declare(strict_types=1);
  *
  * ── CE QUI EST DÉCIDÉ, ET SUR QUOI ──────────────────────────────────────────────────────────────
  *
+ * ⚠ **`lodging` ET `dining` ONT ÉTÉ RETIRÉS DU PRODUIT LE 14/12/2026** (décision de Maxime : code, tables et
+ * activités supprimés). Seul `stay` reste listé ; les mesures ci-dessous sont celles du 04/09, gardées comme
+ * histoire de la décision.
+ *
  * Trois modules du catalogue étaient **activables et facturés 19,00 € / mois** sans pouvoir rendre
  * le moindre service. Recompté le 04/09 par ce contrôle même — occurrences de `#[ORM\Entity]` et de
  * `#[ApiResource]` — contre `padel` pris comme témoin positif (15 entités, 17 ressources, des

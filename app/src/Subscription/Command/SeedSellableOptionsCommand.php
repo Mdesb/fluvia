@@ -101,7 +101,7 @@ final class SeedSellableOptionsCommand extends Command
             // ⚠ UN MODULE QUI NE PEUT RIEN SERVIR NE SE MET PAS EN VENTE (§8.1, arbitrage du 04/09).
             //
             // Et s'il est DÉJÀ en vente, on l'en retire : trois options à 19,00 € / mois existaient
-            // pour `lodging`, `stay` et `dining` au moment de l'arbitrage. Une commande qui se
+            // pour `lodging`, `stay` et `dining` au moment de l'arbitrage (les deux autres ont été retirés du produit le 14/12/2026). Une commande qui se
             // contenterait de ne plus en créer laisserait exactement ce qu'elle est censée empêcher.
             //
             // ⚠ ELLE NE SUPPRIME PAS, ELLE DÉSACTIVE. Le prix saisi survit, et le jour où le module

@@ -43,7 +43,7 @@ use Symfony\Bundle\SecurityBundle\Security;
  *
  * `MembershipScopeExtension` et non `PerimetreMembershipExtension` : les deux conventions coexistent
  * dans le dépôt — `Perimetre*Extension` pour les modules historiques en français, `*ScopeExtension`
- * pour les modules à nommage anglais (`Group`, `Stay`, `Dining`, `Marketing`, `SmartFlow`…). Ce
+ * pour les modules à nommage anglais (`Group`, `Stay`, `Marketing`, `SmartFlow`…). Ce
  * module est du second groupe. Accessoirement, `Perimetre` ne passerait pas le garde-fou n°2.
  */
 final class MembershipScopeExtension implements QueryCollectionExtensionInterface, QueryItemExtensionInterface

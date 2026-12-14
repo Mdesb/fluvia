@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
  *
  * > **Une tâche qu'il faut penser à cocher est une tâche qui reste ouverte pour toujours.**
  *
- * C'est aussi ce qui évite d'ouvrir une seconde liste de travail à côté du module `Project` : il n'y a
+ * C'est aussi ce qui évite d'ouvrir une seconde liste de travail à côté de celles du produit : il n'y a
  * pas d'objet « tâche commerciale », seulement le prochain geste du dernier échange.
  *
  * **Le retard est calculé, pas stocké.** Une échéance comparée à aujourd'hui — en faire un état

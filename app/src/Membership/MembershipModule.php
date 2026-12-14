@@ -34,7 +34,7 @@ use App\Platform\Module\ModuleManifest;
  * où il n'en faut pas. Le titre de la spec dit d'ailleurs « abonnement **transverse** ».
  *
  * Et une capacité coûterait quelque chose aujourd'hui : sans écran (lot 3), il faudrait la déclarer
- * `peutServir = false` comme `lodging`/`stay`/`dining` — c'est-à-dire annoncer dans la vitrine une
+ * `peutServir = false` comme `stay` (et `lodging`/`dining`, retirés depuis) — c'est-à-dire annoncer dans la vitrine une
  * option qu'on ne peut pas vendre. `null` ne touche RIEN de visible par un client, et poser la
  * capacité plus tard est une ligne. L'inverse serait un retrait d'option déjà annoncée.
  *
