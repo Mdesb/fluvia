@@ -1,6 +1,6 @@
 # Spec — retrait-project-lodging-dining
 
-**Statut :** en revue (CP-1 à valider par Maxime)
+**Statut :** validée (CP-1, Maxime, 14/12/2026)
 **Auteur :** Claude Code, sur décisions de Maxime du 14/12/2026
 **Date :** 2026-12-14
 **Faits :** `refs/faits-existant.md` (inventaire du 14/12/2026, sur `main` après #384)
