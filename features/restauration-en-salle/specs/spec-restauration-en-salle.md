@@ -1,6 +1,6 @@
 # Spec — restauration en salle
 
-**État : REPORTÉE par Maxime le 07/09/2026, avant CP‑2.** Ce fichier n'est pas un travail
+**État : ABANDONNÉE par Maxime le 14/12/2026 (D140) : le module Dining est retiré du produit.** Reportée auparavant, le 07/09/2026, avant CP‑2 : Ce fichier n'est pas un travail
 abandonné : c'est la mesure qui a fait reporter, écrite pour que personne n'ait à la refaire.
 
 **Ce qui a fait reporter, en une phrase :** il ne manque pas un écran à ce module, il manque le

@@ -4,7 +4,7 @@ Tu es l'assistant Claude Code du projet **Fluvia**. Ce fichier est chargé autom
 
 ## Contexte du projet
 
-- **Produit** : Fluvia, SaaS de billetterie et gestion de loisirs **multi-verticale** (piscine, padel, patinoire, musée, sport/fitness, et à venir camping/hôtel/restauration). Le seul socle qui couvre des complexes municipaux mixtes et des délégataires multi-équipements.
+- **Produit** : Fluvia, SaaS de billetterie et gestion de loisirs **multi-verticale** (piscine, padel, patinoire, musée, sport/fitness). Le seul socle qui couvre des complexes municipaux mixtes et des délégataires multi-équipements.
 - **Utilisateurs** : exploitants (régie ou DSP), et leurs clients finaux via la boutique en ligne.
 - **Multi-tenant** : tout est cloisonné par **établissement** (et par groupe). Le cloisonnement est un invariant serveur, pas une préférence d'écran.
 - **Hébergement** : préprod sur un VPS OVH (voir `infra/ACCES-VPS.md`, présent sur le VPS, **hors dépôt**).

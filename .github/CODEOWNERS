@@ -50,8 +50,6 @@
 /app/src/Recouvrement/     @Mdesb
 
 # ── claude-F · hebergement, restauration, sejour, boutique ──────────────────────────────────────
-/app/src/Lodging/          @Mdesb
-/app/src/Dining/           @Mdesb
 /app/src/Stay/             @Mdesb
 /app/src/Boutique/         @Mdesb
 /app/src/Stock/            @Mdesb

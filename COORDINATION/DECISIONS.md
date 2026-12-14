@@ -4034,3 +4034,23 @@ laissée en attente pendant l'extinction part au premier passage après le rallu
 - Accès dépend du mapping de Crm (assumé, nommé dans le docblock de `DroitAcces`).
 - Le lien ne suit pas une **fusion** de fiches (comme `Vente.client` et `Membership.payeur`), et une fiche peut être **anonymisée** par la conservation alors que sa carte reprise reste valable : le lien demeure, vers une fiche sans identité. Deux suites possibles, non ouvertes.
 - La lecture « tout le groupe » coûte environ trois requêtes par établissement du groupe à chaque ouverture de la fiche (mesuré : 59 pour 18 sites).
+
+## D140 — Project, Lodging et Dining sont retirés du produit pour de bon (déroge à D133 sur ces trois modules)
+
+**Décidé par Maxime le 14/12/2026 (CP-1 de `features/retrait-project-lodging-dining`) ; livré par la branche `feature/retrait-project-lodging-dining`.**
+
+**Ce qui est décidé.**
+- **Abandon définitif** de Project (projets et tâches), Lodging (hôtellerie) et Dining (restauration en salle) : code, écran « Projets », capacités `project`, `lodging`, `dining` et permissions `lodging.*`, `dining.*` disparaissent.
+- **Les activités d'établissement « Hébergement » et « Restauration » disparaissent** (amende D15 : sept activités restent). Stay (camping) reste ; aucune activité ne le propose, il s'active à l'écran des fonctionnalités et n'est toujours pas vendable.
+- **Données supprimées sans archive** par une migration irréversible (`Version20261214100000`) : activations, options et lignes d'abonnement, codes inclus dans les formules, activités déclarées, permissions et leurs attributions, et les tables `project_task`, `project_project`, `dining_order_line`, `dining_order`.
+- **CLAUDE.md n'annonce plus d'extension** de verticale ; `features/restauration-en-salle` est marquée abandonnée.
+
+**Pourquoi.** Ces trois modules étaient masqués depuis D133 sans avenir dans le produit. Les garder coûtait leur maintenance et laissait des options vendables à purger ; les éteindre ne suffisait pas à retirer ces options de la facturation.
+
+**Ce que ça défait.** D133 promettait « rien n'est effacé, un module se rallume » : ce n'est plus vrai pour ces trois-là. D16 (l'hébergement en couche mince) perd sa couche hôtelière.
+
+**Contreparties acceptées.**
+- Un abonnement en cours qui incluait l'un de ces modules perd la ligne dès le mois non encore facturé ; les factures émises ne bougent pas.
+- Ce qui était en base n'existe plus que dans la sauvegarde habituelle, jusqu'à sa rotation.
+- Un métier qui n'avait que l'activité Hébergement ou Restauration se retrouve sans activité.
+- La migration doit être déployée avec le retrait du code, jamais seule.
