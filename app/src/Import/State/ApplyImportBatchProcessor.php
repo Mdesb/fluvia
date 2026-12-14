@@ -10,6 +10,7 @@ use App\Import\Entity\ImportBatch;
 use App\Import\Enum\ImportBatchStatus;
 use App\Import\Port\ImportFileParserInterface;
 use App\Import\Port\RowWarningsInterface;
+use App\Import\Service\ImportPermissionGuard;
 use App\Import\Service\RowImporterRegistry;
 use App\Securite\Service\ContexteEtablissement;
 use Doctrine\ORM\EntityManagerInterface;
@@ -40,6 +41,7 @@ final class ApplyImportBatchProcessor implements ProcessorInterface
         private readonly ContexteEtablissement $contexte,
         private readonly ImportFileParserInterface $parser,
         private readonly RowImporterRegistry $registry,
+        private readonly ImportPermissionGuard $permissionGuard,
     ) {
     }
 
@@ -55,6 +57,12 @@ final class ApplyImportBatchProcessor implements ProcessorInterface
         $actif = $this->contexte->idActif();
         if ($actif === null || $data->getEstablishment() === null || !$data->getEstablishment()->getId()->equals($actif)) {
             throw new NotFoundHttpException('Lot d\'import introuvable.');
+        }
+
+        // Droits propres au type STOCKÉ du lot (G-8), avant tout autre contrôle ou lecture du contenu.
+        $storedType = $data->getType();
+        if ($storedType !== null) {
+            $this->permissionGuard->assertGranted($storedType);
         }
 
         if ($data->getStatus() !== ImportBatchStatus::Validated) {

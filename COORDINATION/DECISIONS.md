@@ -4034,3 +4034,23 @@ laissée en attente pendant l'extinction part au premier passage après le rallu
 - Accès dépend du mapping de Crm (assumé, nommé dans le docblock de `DroitAcces`).
 - Le lien ne suit pas une **fusion** de fiches (comme `Vente.client` et `Membership.payeur`), et une fiche peut être **anonymisée** par la conservation alors que sa carte reprise reste valable : le lien demeure, vers une fiche sans identité. Deux suites possibles, non ouvertes.
 - La lecture « tout le groupe » coûte environ trois requêtes par établissement du groupe à chaque ouverture de la fiche (mesuré : 59 pour 18 sites).
+
+## D139 — La reprise des produits écrit dans le catalogue, toujours en brouillon, sous le droit de créer des offres
+
+**Décidé par Maxime le 02/12/2026 (CP-1 de `features/reprise-produits`) ; livré par la branche `feature/reprise-produits` (lot A de #348).**
+
+**Ce qui est décidé.**
+- **Le type d'import `products` écrit directement dans Offre** (`off_produit`), comme les autres types écrivent dans leur module : la reprise est un import (D2), pas une saisie rejouée par l'API du catalogue.
+- **Toujours en brouillon, jamais publié.** Un produit repris n'a ni prix ni zone d'accès ; la publication reste un geste humain à l'écran du produit (`PublicationGuard`, D91).
+- **Identité : `externalRef` obligatoire, `code` facultatif** (généré s'il manque). Un rejeu met à jour un brouillon ; un produit publié ou archivé est ignoré avec un avertissement.
+- **La catégorie comptable suffit** (pas de TVA ni de compte dans le fichier, D123) ; une catégorie inconnue ou ambiguë bloque la ligne.
+- **Droit : `import.*` et `offre.creer`.** Le second est une capacité facultative d'un importeur (`RowPermissionsInterface`) ; sans lui, les lots de produits sont invisibles (404) et ni validables, ni applicables, ni annulables (403).
+- **Plafond de 5 000 lignes par lot** (arbitrage sécurité du 02/12) : au-delà, refus, sans sonder les codes ni les références.
+- **Rapport d'application** (`ImportBatch.report`) : le code final de chaque ligne ; effacé à l'annulation.
+
+**Pourquoi.** Le catalogue d'un exploitant qui arrive est l'étape qui précède les tarifs, les abonnements et les crédits (§4 de `SPEC-REPRISE-INITIALE.md`). Publier à l'import mettrait en vente des produits sans prix ni contrôle d'accès.
+
+**Contreparties.**
+- Un rôle personnalisé sans `offre.creer` ne peut plus reprendre de produits (les rôles provisionnés l'ont, par `*.*`).
+- Annuler un lot d'origine supprime les produits qu'il a créés, même mis à jour depuis par un rejeu ; le rapport du rejeu reste alors affiché.
+- `isCodeTaken` est global : le message « code indisponible » dit qu'un code existe ailleurs. Borné par le plafond, à arbitrer séparément.

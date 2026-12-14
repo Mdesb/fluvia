@@ -16,6 +16,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\PersistentCollection;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use App\Offre\Service\GenerateurCodeProduit;
+use App\Offre\Service\SearchLabelProjector;
 use App\Offre\Service\ResolveurFacettes;
 use App\Offre\Service\DefaultCategoryResolver;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -41,6 +42,7 @@ final class ProduitProcessor implements ProcessorInterface
         private readonly ContexteEtablissement $contexte,
         private readonly EntityManagerInterface $em,
         private readonly EstablishmentScopeAsserter $scope,
+        private readonly SearchLabelProjector $searchLabelProjector,
     ) {
     }
 
@@ -176,7 +178,7 @@ final class ProduitProcessor implements ProcessorInterface
      */
     public function preparer(Produit $produit, Operation $operation): void
     {
-        $produit->setLibelleRecherche($this->projeterLibelle($produit));
+        $produit->setLibelleRecherche($this->searchLabelProjector->project($produit->getLibelle()));
 
         // ACT-5 : les categories par defaut du TYPE, sur les axes encore vides.
         //
@@ -201,15 +203,5 @@ final class ProduitProcessor implements ProcessorInterface
         if ($actif !== null) {
             $produit->addEtablissement($actif);
         }
-    }
-
-    private function projeterLibelle(Produit $produit): ?string
-    {
-        $valeurs = array_values($produit->getLibelle());
-        if ($valeurs === []) {
-            return null;
-        }
-
-        return mb_substr(implode(' ', array_map('strval', $valeurs)), 0, 512);
     }
 }

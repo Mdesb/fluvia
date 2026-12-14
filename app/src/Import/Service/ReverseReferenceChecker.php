@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Import\Service;
 
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Symfony\Component\Uid\Uuid;
@@ -16,7 +17,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * Implémentation : parcourt `EntityManager::getMetadataFactory()->getAllMetadata()`, retient les
  * associations `ManyToOne`/`OneToOne` **côté propriétaire** (seul côté qui porte une colonne FK
- * interrogeable directement) vers `$entityClass`, exécute une requête `EXISTS` par association trouvée.
+ * interrogeable directement) vers `$entityClass`, exécute une requête `LIMIT 1` par association et par tranche d'identifiants.
  *
  * Coût non négligeable (scan de métadonnées + N requêtes), jugé acceptable : appelé uniquement par
  * `RevertImportBatchProcessor`, une action rare, déclenchée à la main, jamais un chemin chaud.
@@ -33,11 +34,64 @@ final class ReverseReferenceChecker
     ) {
     }
 
+    private const CHUNK = 200;
+
+    /** @var array<class-string, list<array{class: class-string, field: string}>> associations vers la cible, calculées une fois */
+    private array $associationsByTarget = [];
+
     /**
      * @param class-string $entityClass
      */
     public function isReferenced(string $entityClass, Uuid $id): bool
     {
+        return $this->isAnyReferenced($entityClass, [$id]);
+    }
+
+    /**
+     * Une des entités a-t-elle servi ? Une requête `LIMIT 1` par association et par tranche de 200
+     * identifiants (au lieu d'un balayage des métadonnées et d'une requête par entité).
+     *
+     * @param class-string $entityClass
+     * @param list<Uuid>   $ids
+     */
+    public function isAnyReferenced(string $entityClass, array $ids): bool
+    {
+        if ($ids === []) {
+            return false;
+        }
+
+        foreach ($this->associationsTo($entityClass) as ['class' => $class, 'field' => $field]) {
+            foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+                $found = $this->em->createQueryBuilder()
+                    ->select('e.id')
+                    ->from($class, 'e')
+                    ->andWhere(sprintf('IDENTITY(e.%s) IN (:app_import_rrc_targets)', $field))
+                    ->setParameter(
+                        'app_import_rrc_targets',
+                        array_map(static fn (Uuid $id): string => $id->toBinary(), $chunk),
+                        ArrayParameterType::BINARY,
+                    )
+                    ->setMaxResults(1)
+                    ->getQuery()
+                    ->getScalarResult();
+
+                if ($found !== []) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<array{class: class-string, field: string}> */
+    private function associationsTo(string $entityClass): array
+    {
+        if (isset($this->associationsByTarget[$entityClass])) {
+            return $this->associationsByTarget[$entityClass];
+        }
+
+        $found = [];
         foreach ($this->em->getMetadataFactory()->getAllMetadata() as $metadata) {
             foreach ($metadata->getAssociationMappings() as $fieldName => $mapping) {
                 $type = $mapping['type'] ?? null;
@@ -45,29 +99,16 @@ final class ReverseReferenceChecker
                     continue;
                 }
                 if (($mapping['isOwningSide'] ?? true) !== true) {
-                    // Le côté inverse n'a pas de colonne FK à interroger ; l'association déclarée côté
-                    // propriétaire (toujours présente pour une relation bidirectionnelle exploitable
-                    // par une requête EXISTS) suffit à couvrir le graphe.
+                    // Le côté inverse n'a pas de colonne FK à interroger ; le côté propriétaire couvre le graphe.
                     continue;
                 }
                 if (($mapping['targetEntity'] ?? null) !== $entityClass) {
                     continue;
                 }
-
-                $count = (int) $this->em->createQueryBuilder()
-                    ->select('COUNT(e.id)')
-                    ->from($metadata->getName(), 'e')
-                    ->andWhere(sprintf('IDENTITY(e.%s) = :app_import_rrc_target', $fieldName))
-                    ->setParameter('app_import_rrc_target', $id, 'uuid')
-                    ->getQuery()
-                    ->getSingleScalarResult();
-
-                if ($count > 0) {
-                    return true;
-                }
+                $found[] = ['class' => $metadata->getName(), 'field' => (string) $fieldName];
             }
         }
 
-        return false;
+        return $this->associationsByTarget[$entityClass] = $found;
     }
 }

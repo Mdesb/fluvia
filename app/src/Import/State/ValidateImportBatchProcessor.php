@@ -10,6 +10,7 @@ use App\Import\Entity\ImportBatch;
 use App\Import\Enum\ImportBatchStatus;
 use App\Import\Port\ImportFileParserInterface;
 use App\Import\Port\RowWarningsInterface;
+use App\Import\Service\ImportPermissionGuard;
 use App\Import\Service\RowImporterRegistry;
 use App\Organisation\Entity\Etablissement;
 use App\Securite\Entity\Utilisateur;
@@ -40,6 +41,7 @@ final class ValidateImportBatchProcessor implements ProcessorInterface
         private readonly ImportFileParserInterface $parser,
         private readonly RowImporterRegistry $registry,
         private readonly Security $security,
+        private readonly ImportPermissionGuard $permissionGuard,
     ) {
     }
 
@@ -56,6 +58,10 @@ final class ValidateImportBatchProcessor implements ProcessorInterface
         if (!$establishment instanceof Etablissement) {
             throw new UnprocessableEntityHttpException('Aucun établissement actif (en-tête X-Etablissement).');
         }
+
+        // Droits propres au type (G-8), jugés sur un établissement précis, AVANT toute lecture :
+        // aucun lot créé, aucune requête de lookup.
+        $this->permissionGuard->assertGranted($type);
 
         $contenuBase64 = $data->getContent();
         if ($contenuBase64 === '') {
