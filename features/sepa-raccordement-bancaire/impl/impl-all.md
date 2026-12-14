@@ -1,6 +1,6 @@
 # Suivi d'implémentation — sepa-raccordement-bancaire
 
-**État :** discovery <!-- discovery → spec → plan → build → review → done -->
+**État :** spec <!-- discovery → spec → plan → build → review → done -->
 **Branche :** feature/sepa-raccordement-bancaire
 **Spec :** features/sepa-raccordement-bancaire/specs/spec-sepa-raccordement-bancaire.md
 **Plan :** features/sepa-raccordement-bancaire/plans/plan-sepa-raccordement-bancaire.md
@@ -31,3 +31,7 @@
 - 14/12/2026, découverte Q4 (Maxime) : premier lot = les quatre connecteurs : banque en EBICS, un prestataire (à choisir après comparaison sur documentations officielles), import/export de fichiers (pain.008 sortant, pain.002/camt.054 entrant), circuit du Trésor public pour les régies (existence et forme à vérifier).
 - 14/12/2026, découverte Q5 (Maxime) : à un rejet, l'abonnement passe « impayé » et l'accès est bloqué immédiatement, jusqu'à régularisation à l'accueil.
 - 14/12/2026, découverte Q6 (Maxime) : remise préparée automatiquement à la date de prélèvement de l'établissement, validée par l'exploitant en un clic avant envoi ; alerte si non validée à J-1.
+- 14/12/2026, découverte Q7 (Maxime) : premier prestataire = Stripe (Connect, direct charges, ICS et mandats de l'exploitant conservés). À faire confirmer par Stripe avant CP-1 ou en UNVERIFIED de la spec : import de mandats sur compte connecté avec ICS propre, entité et régulateur en France, éligibilité des régies.
+- 14/12/2026, découverte Q8 (Maxime) : régies = connecteur fichiers (Fluvia produit le pain.008, le régisseur le dépose à la DGFiP, importe pain.002/camt.054 dans Fluvia qui applique les rejets) ; EBICS si la régie a un compte dans une banque classique. « Circuit du Trésor public » automatique abandonné : aucun canal automatisé ni environnement de test trouvé.
+- 14/12/2026, découverte Q9 (Maxime) : monter Fluvia en PHP 8.5 pour utiliser ebics-api/ebics-client-php >= 3.1 (exige php ^8.5). Montée de version = chantier séparé, préalable au lot EBICS.
+- 14/12/2026 : chantier séparé #396 ouvert (montée PHP 8.5, préalable au lot EBICS). Spec rédigée, en revue pour CP-1 (3 UNVERIFIED bloquants : import de mandats Stripe sur compte connecté, entité Stripe France, NF525 et extourne).
