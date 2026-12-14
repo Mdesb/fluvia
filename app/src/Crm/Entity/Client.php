@@ -14,9 +14,12 @@ use ApiPlatform\Metadata\Post;
 use App\Crm\Enum\StatutClient;
 use App\Crm\Service\GeographicRegionResolver;
 use App\Crm\Enum\TypeClient;
+use App\Crm\State\AttachClientCardProcessor;
 use App\Crm\State\ClientEcritureProcessor;
+use App\Crm\State\DetachClientCardProcessor;
 use App\Crm\State\EnregistrerConsentementProcessor;
 use App\Crm\State\FicheClient360Provider;
+use App\Crm\State\ListClientCardsProvider;
 use App\Crm\State\PmvMouvementsProvider;
 use App\Crm\State\PmvProvider;
 use App\Crm\State\PmvRechargerProcessor;
@@ -72,6 +75,30 @@ use Symfony\Component\Validator\Constraints as Assert;
             uriTemplate: '/clients/{id}/fiche-360',
             security: "is_granted('PERM', 'crm.lire') or is_granted('PERM', 'crm.lire_soi')",
             provider: FicheClient360Provider::class,
+        ),
+        new Get(
+            // CQ-0 : les cartes rattachées à la fiche. Le provider rend une JsonResponse ; le cloisonnement
+            // par groupe (404) est fait dans `ListClientCardsProvider`, celui par établissement dans le port.
+            uriTemplate: '/clients/{id}/cartes',
+            read: true,
+            security: "is_granted('PERM', 'crm.lire')",
+            provider: ListClientCardsProvider::class,
+        ),
+        new Post(
+            // CQ-0 G-6 : rattacher / détacher une carte à la main. Client cloisonné au groupe (`read: true`),
+            // carte cloisonnée à l'établissement par le port ; refus de périmètre uniformes (404).
+            uriTemplate: '/clients/{id}/cartes',
+            read: true,
+            input: false,
+            security: "is_granted('PERM', 'crm.modifier')",
+            processor: AttachClientCardProcessor::class,
+        ),
+        new Post(
+            uriTemplate: '/clients/{id}/cartes/detacher',
+            read: true,
+            input: false,
+            security: "is_granted('PERM', 'crm.modifier')",
+            processor: DetachClientCardProcessor::class,
         ),
         new Post(
             uriTemplate: '/clients/{id}/rattacher-support',

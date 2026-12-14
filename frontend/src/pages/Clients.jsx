@@ -13,6 +13,7 @@ import ClientEditionModal from '../components/ClientEditionModal.jsx'
 import DevisModal from '../components/DevisModal.jsx'
 import PassagesClient from '../components/PassagesClient.jsx'
 import AbonnementsClient from '../components/AbonnementsClient.jsx'
+import CartesClient from '../components/CartesClient.jsx'
 import ConsentementsClient from '../components/ConsentementsClient.jsx'
 import { confirmer } from '../components/Confirmation.jsx'
 
@@ -177,7 +178,7 @@ const STATUTS = [
 const PAR_PAGE = 50
 
 // Écran Clients (CRM) : liste large, fiche en page, état porté par l'URL.
-export default function Clients({ etabActif, cible = null, onCibleConsommee, droits = [], modules }) {
+export default function Clients({ etabActif, cible = null, onCibleConsommee, droits = [], modules, capacites }) {
   const [params, majParams] = useEtatUrl('clients', DEFAUTS)
   // ⚠ PLUS D'ÉTAT LOCAL ICI : c'est l'adresse qui porte le formulaire ouvert. Un état local
   // aurait survécu au « précédent » du navigateur sans que l'URL le sache, et disparu au F5
@@ -557,6 +558,7 @@ export default function Clients({ etabActif, cible = null, onCibleConsommee, dro
               mouvementsIllisibles={mouvementsIllisibles}
               fidelite={fidelite}
               modules={modules}
+              capacites={capacites}
               droits={droits}
               onMouvement={() => rechargerFidelite(selId)}
               onPmvRecharge={() => chargerFiche(selId)}
@@ -840,7 +842,7 @@ export default function Clients({ etabActif, cible = null, onCibleConsommee, dro
   )
 }
 
-function FicheContenu({ fiche, mouvements, mouvementsIllisibles, fidelite, modules, droits, onMouvement, onPmvRecharge, onConsentement, onDevis }) {
+function FicheContenu({ fiche, mouvements, mouvementsIllisibles, fidelite, modules, capacites, droits, onMouvement, onPmvRecharge, onConsentement, onDevis }) {
   const [recharge, setRecharge] = useState(false)
   const c = fiche.client || {}
   // `undefined` tant que `PassagesClient` n'a pas repondu ou n'a pas pu lire ;
@@ -1114,6 +1116,9 @@ function FicheContenu({ fiche, mouvements, mouvementsIllisibles, fidelite, modul
           ouvrir. Deux listes, parce qu'un abonnement a deux rôles : celui qui paie et celui qui
           entre — et le cas courant les sépare (un parent règle pour son enfant). */}
       <AbonnementsClient client={c} droits={droits} />
+
+      {/* Les cartes et titres que porte ce client (CQ-0) : le client désigne la carte. */}
+      <CartesClient client={c} droits={droits} capacites={capacites} />
 
       <PassagesClient clientId={c.id} droits={droits} surDernierPassage={setDernierPassage} />
 

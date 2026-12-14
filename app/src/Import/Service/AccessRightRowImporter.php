@@ -12,14 +12,18 @@ use App\Acces\Enum\StatutProjectionDroit;
 use App\Acces\Enum\TypeDroitAcces;
 use App\Acces\Enum\TypeSupport;
 use App\Acces\Service\ProductAccessZoneResolver;
+use App\Crm\Entity\Client;
+use App\Crm\Enum\StatutClient;
 use App\Import\Dto\ParsedImportRow;
 use App\Import\Entity\ImportBatch;
 use App\Import\Entity\ImportedEntityRef;
 use App\Import\Enum\ImportType;
 use App\Import\Port\ImportFileParserInterface;
 use App\Import\Port\RowImporterInterface;
+use App\Import\Port\RowWarningsInterface;
 use App\Offre\Entity\Produit;
 use App\Organisation\Entity\Etablissement;
+use App\Organisation\Entity\Groupe;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Symfony\Component\Uid\Uuid;
@@ -44,17 +48,34 @@ use Symfony\Component\Uid\Uuid;
  *  - **Une référence d'origine déjà reprise** dans cet établissement pour ce type : rejouer un fichier
  *    ne double jamais une dette.
  *
+ * ── LE PORTEUR (#364, CQ-0) ────────────────────────────────────────────────────────────────────
+ *
+ * Une colonne FACULTATIVE `clientExternalRef` rattache la carte à la fiche client du porteur, quand
+ * celle-ci existe déjà dans le groupe de l'établissement du lot (le client est un objet du groupe,
+ * pas du site). Sans la colonne, ou avec une cellule vide, la carte reste « au porteur », comme avant.
+ *
+ *  - Une référence qui ne désigne aucun client rattachable n'est PAS une erreur : la carte est reprise
+ *    sans porteur et la ligne reçoit un AVERTISSEMENT, jamais un refus (un fichier de reprise ne se
+ *    rejoue pas pour un lien manquant, et le lien se pose ensuite à la main depuis la fiche client).
+ *  - Le message est le MÊME que la référence existe dans un autre groupe ou nulle part : un import
+ *    n'est pas une sonde sur les groupes voisins. La recherche ne porte que sur le groupe du lot.
+ *  - Un client anonymisé ou fusionné n'est jamais un porteur : il est traité comme introuvable.
+ *  - Les avertissements sont recalculés à l'application, dans la transaction : le lien posé est celui
+ *    de l'instant, pas celui de la validation.
+ *
  * ── CE QUE LA REPRISE NE FAIT PAS ──────────────────────────────────────────────────────────────
  *
- * Elle ne rattache pas la carte à une fiche client : un `DroitAcces` ne porte aucun porteur (CQ-0
- * n'est pas fait). La référence d'origine reste sur le droit, pour un rattachement ultérieur.
+ * Elle ne crée jamais de fiche client à partir du fichier : le client doit avoir été repris avant
+ * (type `customers`), puis les cartes. Elle ne rattache pas non plus par le nom, l'e-mail ou le
+ * téléphone : seule la référence d'origine du client lie. La référence d'origine du titre reste sur
+ * le droit, pour un rattachement ultérieur à la main.
  *
  * ── CLOISONNEMENT ──────────────────────────────────────────────────────────────────────────────
  *
  * L'établissement est celui du LOT, estampillé au serveur (D41) : aucune colonne du fichier ne
  * désigne où écrire. Le produit est cherché parmi ceux de cet établissement seulement.
  */
-abstract class AccessRightRowImporter implements RowImporterInterface
+abstract class AccessRightRowImporter implements RowImporterInterface, RowWarningsInterface
 {
     public function __construct(
         protected readonly EntityManagerInterface $em,
@@ -126,10 +147,25 @@ abstract class AccessRightRowImporter implements RowImporterInterface
         return $errors;
     }
 
+    public function warnings(array $rows, Etablissement $establishment): array
+    {
+        $holders = $this->holdersByRef($rows, $establishment->getRegion()?->getGroupe());
+        $warnings = [];
+        foreach ($rows as $row) {
+            $holderRef = $this->col($row, 'clientexternalref');
+            if ($holderRef !== '' && !isset($holders[mb_strtolower($holderRef)])) {
+                $warnings[$row->lineNumber] = sprintf('ligne %d : client %s introuvable ou ambigu dans le groupe, carte reprise au porteur', $row->lineNumber, mb_strimwidth($holderRef, 0, 100, '…'));
+            }
+        }
+
+        return $warnings;
+    }
+
     public function apply(array $rows, ImportBatch $batch): int
     {
         $establishment = $batch->getEstablishment();
         \assert($establishment instanceof Etablissement);
+        $holders = $this->holdersByRef($rows, $establishment->getRegion()?->getGroupe());
         $today = new \DateTimeImmutable('today');
         $maintenant = new \DateTimeImmutable();
 
@@ -156,6 +192,10 @@ abstract class AccessRightRowImporter implements RowImporterInterface
                 ->setImportBatchRef($batch->getId())
                 ->setSynchroniseLe($maintenant);
             $this->hydrateRight($droit, $row, $today);
+            $holder = $holders[mb_strtolower($this->col($row, 'clientexternalref'))] ?? null;
+            if ($holder !== null) {
+                $droit->setHolder($holder);
+            }
             $this->zones->applyTo($droit, $produit->getId(), $establishment);
             $this->em->persist($droit);
 
@@ -252,6 +292,92 @@ abstract class AccessRightRowImporter implements RowImporterInterface
         $droits = $this->em->getRepository(DroitAcces::class)->findBy(['importBatchRef' => $batchId]);
 
         return $droits;
+    }
+
+    /**
+     * Les porteurs désignés par le fichier, dans le groupe donné SEUL : référence (en minuscules) => client.
+     * Les clients anonymisés et fusionnés sont écartés. Par lots de 1000, requête paramétrée.
+     *
+     * @param list<ParsedImportRow> $rows
+     *
+     * @return array<string, Client>
+     */
+    private function holdersByRef(array $rows, ?Groupe $group): array
+    {
+        $refs = [];
+        foreach ($rows as $row) {
+            $ref = $this->col($row, 'clientexternalref');
+            if ($ref !== '') {
+                $refs[$ref] = true;
+            }
+        }
+        if ($refs === [] || $group === null) {
+            return [];
+        }
+
+        $found = [];
+        $ambiguous = [];
+        foreach (array_chunk(array_keys($refs), 1000) as $chunk) {
+            /** @var list<Client> $clients */
+            $clients = $this->em->createQueryBuilder()
+                ->select('c')
+                ->from(Client::class, 'c')
+                ->andWhere('IDENTITY(c.groupe) = :group')
+                ->andWhere('c.externalRef IN (:refs)')
+                ->andWhere('c.statut NOT IN (:excluded)')
+                ->setParameter('group', $group->getId(), 'uuid')
+                ->setParameter('refs', array_map('strval', $chunk))
+                ->setParameter('excluded', [StatutClient::Anonymise->value, StatutClient::Fusionne->value])
+                ->getQuery()
+                ->getResult();
+            foreach ($clients as $client) {
+                $found[mb_strtolower((string) $client->getExternalRef())] = $client;
+            }
+
+            // UN CLIENT REPRIS N'A PAS `Client.externalRef` : `CustomerRowImporter` range sa clé
+            // d'origine dans `ImportedEntityRef`, par établissement. Sans cette seconde lecture, toute
+            // carte d'un client repris par un lot `customers` tombait en « introuvable ». On lit les
+            // correspondances de TOUS les établissements du groupe du lot (jointure, pas de liste
+            // d'uuid) ; une clé qui désigne deux clients différents dans le groupe est ambiguë : on ne
+            // rattache pas, la ligne reçoit l'avertissement.
+            /** @var list<array{0: Client, ref: string}> $mapped */
+            $mapped = $this->em->createQueryBuilder()
+                ->select('c', 'r.externalRef AS ref')
+                ->from(ImportedEntityRef::class, 'r')
+                ->innerJoin('r.establishment', 'e')
+                ->innerJoin('e.region', 'reg')
+                ->innerJoin(Client::class, 'c', 'WITH', 'c.id = r.targetId')
+                ->andWhere('r.type = :customers')
+                ->andWhere('r.externalRef IN (:refs)')
+                ->andWhere('IDENTITY(reg.groupe) = :group')
+                ->andWhere('IDENTITY(c.groupe) = :group')
+                ->andWhere('c.statut NOT IN (:excluded)')
+                ->setParameter('customers', ImportType::Customers)
+                ->setParameter('refs', array_map('strval', $chunk))
+                ->setParameter('group', $group->getId(), 'uuid')
+                ->setParameter('excluded', [StatutClient::Anonymise->value, StatutClient::Fusionne->value])
+                ->getQuery()
+                ->getResult();
+            $byRef = [];
+            foreach ($mapped as $line) {
+                $byRef[mb_strtolower($line['ref'])][(string) $line[0]->getId()] = $line[0];
+            }
+            foreach ($byRef as $key => $candidates) {
+                $known = isset($found[$key]) ? [(string) $found[$key]->getId() => $found[$key]] : [];
+                $all = $known + $candidates;
+                if (\count($all) === 1) {
+                    $found[$key] = reset($all);
+                } else {
+                    unset($found[$key]); // ambiguë dans le groupe
+                    $ambiguous[$key] = true;
+                }
+            }
+        }
+        foreach (array_keys($ambiguous) as $key) {
+            unset($found[$key]);
+        }
+
+        return $found;
     }
 
     protected function col(ParsedImportRow $row, string $colonne): string

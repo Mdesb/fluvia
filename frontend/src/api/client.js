@@ -782,6 +782,14 @@ export const api = {
   // 200 = c'est bien sa carte · 404 = carte inconnue · 422 = carte d'un AUTRE client.
   verifierCarteClient: (idClient, identifiant) =>
     request(`/api/clients/${idClient}/rattacher-support`, { method: 'POST', body: { identifiant } }),
+  // CQ-0 : les cartes et titres d'une fiche client. `rattacherCarte` ECRIT (contrairement a
+  // `verifierCarteClient`) : 200 `{ rightId, rattache }` · 404 carte introuvable · 409 · 422, le
+  // message est dans `detail`. `droit` de `detacherCarte` est le `rightId` de la liste.
+  cartesDuClient: (idClient) => request(`/api/clients/${idClient}/cartes`),
+  rattacherCarte: (idClient, identifiant) =>
+    request(`/api/clients/${idClient}/cartes`, { method: 'POST', body: { identifiant } }),
+  detacherCarte: (idClient, droit) =>
+    request(`/api/clients/${idClient}/cartes/detacher`, { method: 'POST', body: { droit } }),
   consentementsClient: (idClient) =>
     request('/api/consentements', {
       query: {

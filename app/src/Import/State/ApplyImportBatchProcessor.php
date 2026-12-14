@@ -9,6 +9,7 @@ use ApiPlatform\State\ProcessorInterface;
 use App\Import\Entity\ImportBatch;
 use App\Import\Enum\ImportBatchStatus;
 use App\Import\Port\ImportFileParserInterface;
+use App\Import\Port\RowWarningsInterface;
 use App\Import\Service\RowImporterRegistry;
 use App\Securite\Service\ContexteEtablissement;
 use Doctrine\ORM\EntityManagerInterface;
@@ -90,6 +91,16 @@ final class ApplyImportBatchProcessor implements ProcessorInterface
         $lot = $this->parser->parse($binaire);
 
         $this->em->wrapInTransaction(function () use ($rowImporter, $lot, $data): void {
+            // Recalculés dans la transaction, d'après l'état du moment : un client rattaché ou
+            // anonymisé entre la validation et l'application ne doit pas laisser un avertissement
+            // périmé. Ils ne changent pas le statut.
+            $establishment = $data->getEstablishment();
+            if ($rowImporter instanceof RowWarningsInterface && $establishment !== null) {
+                $warnings = $rowImporter->warnings($lot->rows, $establishment);
+                ksort($warnings);
+                $data->setWarnings($warnings === [] ? null : $warnings);
+            }
+
             $rowImporter->apply($lot->rows, $data);
 
             $data->setStatus(ImportBatchStatus::Applied);

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Import\Unit;
 
+use App\Acces\Entity\DroitAcces;
+use App\Acces\Enum\TypeDroitAcces;
 use App\Crm\Entity\Client;
 use App\Crm\Entity\Consentement;
 use App\Crm\Enum\TypeClient;
@@ -73,5 +75,23 @@ final class ReverseReferenceCheckerTest extends KernelTestCase
         $this->em->flush();
 
         self::assertFalse($this->checker->isReferenced(Client::class, $client->getId()));
+    }
+
+    /** #364 : une carte rattachée « sert » le client — l'annulation d'un lot clients doit le voir. */
+    public function testUneCarteRattacheeCompteCommeUnEmploiDuClient(): void
+    {
+        $porteur = $this->creerClient('Porteur de carte');
+        $temoin = $this->creerClient('Sans carte');
+        $droit = (new DroitAcces())->setSourceType(TypeDroitAcces::Abonnement)->setEtablissement($this->etablissement);
+        $droit->setHolder($porteur);
+        $this->em->persist($droit);
+        $this->em->flush();
+
+        self::assertTrue($this->checker->isReferenced(Client::class, $porteur->getId()), 'la carte rattachée est un emploi');
+        self::assertFalse($this->checker->isReferenced(Client::class, $temoin->getId()), 'TÉMOIN : un autre client du même groupe n\'est pas touché');
+
+        $droit->setHolder(null);
+        $this->em->flush();
+        self::assertFalse($this->checker->isReferenced(Client::class, $porteur->getId()), 'détachée, la carte ne retient plus le client');
     }
 }

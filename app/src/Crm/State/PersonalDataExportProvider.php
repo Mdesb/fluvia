@@ -13,6 +13,7 @@ use App\Crm\Entity\Consentement;
 use App\Crm\Entity\DemandeRGPD;
 use App\Crm\Entity\MouvementPmv;
 use App\Crm\Entity\PorteMonnaieVirtuel;
+use App\Crm\Port\ClientCardsInterface;
 use App\Crm\Security\CustomerGroupGuard;
 use App\Membership\Entity\Membership;
 use App\Vente\Port\HistoriqueVenteInterface;
@@ -27,7 +28,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * Contenu : identité et coordonnées, liens familiaux, consentements (historique complet, pas
  * seulement l'état courant), porte-monnaie et ses mouvements, abonnements (payés ou à son nom),
- * achats, demandes RGPD. Ce que l'export ne contient PAS, et que l'écran d'aide dit : les données
+ * achats, cartes d'accès dont elle est porteuse (toutes, quel que soit l'établissement), demandes RGPD. Ce que l'export ne contient PAS, et que l'écran d'aide dit : les données
  * d'autres personnes (le payeur d'un abonnement n'est désigné que par son identifiant).
  *
  * Cloisonnement : la fiche doit appartenir à la collectivité de l'établissement actif — sinon 404,
@@ -43,6 +44,7 @@ final class PersonalDataExportProvider implements ProviderInterface
         private readonly CustomerGroupGuard $guard,
         private readonly HistoriqueVenteInterface $historique,
         private readonly JournalAudit $journal,
+        private readonly ClientCardsInterface $cards,
     ) {
     }
 
@@ -141,6 +143,8 @@ final class PersonalDataExportProvider implements ProviderInterface
                 'payeParCettePersonne' => $m->getPayeur() === $client,
             ], $abonnements),
             'purchases' => $achats,
+            // D-11 : toutes les cartes dont la personne est porteuse, tous établissements confondus. `[]` si aucune.
+            'cards' => $this->cards->exportFor($client),
             'privacyRequests' => array_map(static fn (DemandeRGPD $d): array => [
                 'type' => $d->getType()->value,
                 'origin' => $d->getOrigin()->value,
