@@ -1,6 +1,6 @@
 # Suivi d'implémentation — <nom-fonctionnalite>
 
-**État :** plan <!-- discovery → spec → plan → build → review → done -->
+**État :** build <!-- discovery → spec → plan → build → review → done -->
 **Branche :** feature/<nom>
 **Spec :** features/<nom>/specs/spec-<nom>.md
 **Plan :** features/<nom>/plans/plan-<nom>.md
@@ -8,7 +8,7 @@
 ## Checkpoints
 
 - [x] **CP-1** — spec validée par l'humain (14/12/2026, Maxime)
-- [ ] **CP-2** — plan validé par l'humain (date + qui)
+- [x] **CP-2** — plan validé par l'humain (date + qui) — porte automatique : plan du 14/12/2026, fiches à produire : aucune.
 - [ ] **CP-3** — revue avant merge (date + qui)
 
 ## Étapes (reprises du plan)
