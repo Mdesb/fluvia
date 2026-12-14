@@ -142,7 +142,6 @@ final class ActivityCapabilities
             CapaciteCode::Import,
             CapaciteCode::Ocr,
             CapaciteCode::Caution,
-            CapaciteCode::Project,
             CapaciteCode::Marketing,
             CapaciteCode::Personnel => CapabilityCoverage::OwnRule,
 

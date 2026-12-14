@@ -13,7 +13,6 @@ export const MODULE_OF_MENU_ENTRY = {
   musee: 'musee',
   sejours: 'stay',
   campagnes: 'marketing',
-  projets: 'project',
   finance: 'finance',
   caution: 'caution',
   relance_recettes: 'revenue_recovery',

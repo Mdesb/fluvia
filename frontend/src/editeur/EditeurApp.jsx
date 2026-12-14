@@ -16,7 +16,6 @@ import MentionsLegales from '../pages/MentionsLegales.jsx'
 import Parametres from '../pages/Parametres.jsx'
 import Pilotage from '../pages/Pilotage.jsx'
 import Pipeline from '../pages/Pipeline.jsx'
-import Projets from '../pages/Projets.jsx'
 import Sepa from '../pages/Sepa.jsx'
 import Social from '../pages/Social.jsx'
 import Support from '../pages/Support.jsx'
@@ -197,7 +196,6 @@ export default function EditeurApp() {
   // nécessaire — c'est ce que l'éditeur gagne à être un établissement comme un autre.
   const ongletsMetier = [
     { id: 'affaires', ic: 'deals', label: 'Affaires', perms: ['crm.lire', 'crm.creer', 'crm.modifier'] },
-    { id: 'projets', ic: 'projects', label: 'Projets', perms: ['personnel.lire', 'personnel.gerer', 'organisation.gerer'] },
     { id: 'finance', ic: 'purchases', label: 'Achats & trésorerie', perms: ['finance.read'] },
     { id: 'sepa', ic: 'sepa', label: 'Prélèvements SEPA', perms: ['sepa.lire', 'compta.lire'] },
     { id: 'documents', ic: 'documents', label: 'Documents', perms: ['dms.read', 'dms.write'] },
@@ -334,7 +332,6 @@ export default function EditeurApp() {
               le jour où l'on est pressé.
             */}
             {onglet === 'affaires' && <Pipeline droits={droits} etabActif={etabActif} onNaviguer={setOnglet} />}
-            {onglet === 'projets' && <Projets droits={droits} etabActif={etabActif} />}
             {onglet === 'finance' && <Finance droits={droits} etabActif={etabActif} />}
             {onglet === 'sepa' && <Sepa droits={droits} etabActif={etabActif} />}
             {onglet === 'documents' && <Documents droits={droits} etabActif={etabActif} />}

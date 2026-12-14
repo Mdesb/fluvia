@@ -313,12 +313,6 @@ final class CatalogueCapacites
                 "Les cautions prises au guichet, leurs retenues et leurs restitutions, suivies en un seul endroit avec le solde consigné.",
                 'finance',
             ),
-            CapaciteCode::Project => new DescripteurCapacite(
-                $code->value,
-                'Projets',
-                "Les projets de l'établissement et leurs tâches, distribués à l'équipe, avec qui fait quoi et pour quand.",
-                'metier',
-            ),
             CapaciteCode::Marketing => new DescripteurCapacite(
                 $code->value,
                 'Campagnes et fidélité',

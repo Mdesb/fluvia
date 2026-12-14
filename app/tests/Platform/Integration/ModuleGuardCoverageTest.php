@@ -75,7 +75,7 @@ final class ModuleGuardCoverageTest extends SocleApiTestCase
      */
     public function testTheMaskedModulesThatHadNoManifestNowHaveOne(): void
     {
-        foreach (['caution', 'project', 'marketing'] as $id) {
+        foreach (['caution', 'marketing'] as $id) {
             self::assertTrue($this->registry()->has($id), sprintf('« %s » sans manifeste.', $id));
             self::assertNotNull($this->registry()->get($id)->capability(), $id);
             self::assertNotContains($id, ModuleGuard::CORE_MODULES, $id);

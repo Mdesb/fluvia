@@ -208,8 +208,8 @@ function trouver(reference, liste) {
 
 // « JE NE SAIS PAS » N'EST PAS « IL N'Y EN A PAS », ET L'ÉCRAN NE DOIT PAS CONFONDRE LES DEUX.
 //
-// `Utilisateur` n'expose aucune propriété aux groupes de sérialisation de cinq modules (CRM,
-// Projets, DMS, Assistance, Cautions) : l'agent d'un ticket, l'assigné d'une tâche, le déposant d'un
+// `Utilisateur` n'expose aucune propriété aux groupes de sérialisation de quatre modules (CRM,
+// DMS, Assistance, Cautions) : l'agent d'un ticket, l'assigné d'une tâche, le déposant d'un
 // document reviennent en **IRI nue**, sans nom. Les écrans lisaient `u?.nom` et repliaient sur une
 // phrase — et la phrase choisie AFFIRMAIT :
 //

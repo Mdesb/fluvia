@@ -47,6 +47,16 @@ final class CatalogueCapacitesTest extends TestCase
         }
     }
 
+    public function testLeModuleProjetsRetireEstAbsentDuCatalogue(): void
+    {
+        $catalogue = new CatalogueCapacites();
+
+        self::assertNull($catalogue->trouve('project'));
+        self::assertFalse($catalogue->existe('project'));
+        // Témoin positif : `trouve()` répond bien pour un code qui existe.
+        self::assertNotNull($catalogue->trouve('marketing'));
+    }
+
     public function testChaqueDescripteurPorteUnLibelleUneDescriptionEtUneCategorieNonVides(): void
     {
         $catalogue = new CatalogueCapacites();

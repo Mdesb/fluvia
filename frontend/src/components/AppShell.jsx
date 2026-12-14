@@ -134,10 +134,6 @@ const NAV = [
       { id: 'comptabilite', ic: 'accounting', label: 'Comptabilité / Régie', perm: 'compta.lire' },
       { id: 'boutique', ic: 'shop', label: 'Boutique en ligne', cap: 'boutique_en_ligne' },
       { id: 'personnel', ic: 'staff', label: 'Personnel', perm: 'personnel.lire' },
-      // Sous Gestion et a cote du Personnel : un projet se distribue a des gens, et c'est la
-      // qu'on va chercher qui fait quoi. Pas sous Pilotage -- un projet se conduit, il ne
-      // s'observe pas.
-      { id: 'projets', ic: 'projects', label: 'Projets', perms: ['personnel.lire', 'personnel.gerer', 'organisation.gerer'] },
       // ⚠ SOUS GESTION ET PAS SOUS PISCINE (R10). Un parc de casiers se gere comme un parc de
       // materiel : on attribue, on encaisse une caution, on rend une cle. Surveiller un bassin,
       // a cote, est une exploitation continue. Deux rythmes, deux entrees.

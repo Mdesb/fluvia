@@ -24,12 +24,12 @@ use PHPUnit\Framework\TestCase;
  * INTEGRATION CONTINUE, avant la fusion, plutot qu'en production.
  *
  * ⚠ **LA SOMME EST L'ASSERTION PRINCIPALE.** Elle ne verifie pas un comportement, elle verifie une
- * COUVERTURE : que les vingt-six capacites ont chacune recu exactement un regime. C'est la seule
+ * COUVERTURE : que toutes les capacites ont chacune recu exactement un regime. C'est la seule
  * forme qui distingue « classee ailleurs » de « oubliee ».
  */
 final class ActivityCapabilitiesTest extends TestCase
 {
-    public function testLesVingtSixCapacitesSontToutesClassees(): void
+    public function testToutesLesCapacitesSontClassees(): void
     {
         $parRegime = [];
 

@@ -1,6 +1,6 @@
 {
     "scelle": {
-        "plafond": 678
+        "plafond": 660
     },
     "fichiers": {
         "components/AbsencesSection.jsx": 5,
@@ -65,7 +65,6 @@
         "pages/Pilotage.jsx": 4,
         "pages/Pipeline.jsx": 18,
         "pages/Piscine.jsx": 1,
-        "pages/Projets.jsx": 18,
         "pages/Reservation.jsx": 2,
         "pages/SessionCaisse.jsx": 7,
         "pages/Social.jsx": 9,

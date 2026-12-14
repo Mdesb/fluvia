@@ -988,15 +988,9 @@ export const api = {
   //
   // Une relance tient tant qu'aucun echange plus recent n'existe sur la meme cible : rappeler suffit
   // a la faire disparaitre. Il n'y a donc rien a cocher, et pas de seconde boite de taches a cote
-  // du module Projets -- personne ne regarde les deux.
+  // d'un module dedie -- personne ne regarde les deux.
   relances: () => request('/api/crm/relances'),
 
-  // PROJETS -- travail interne qui a une fin. A ne pas confondre avec un ticket d'assistance
-  // (arrive de l'exterieur) ni avec une tache planifiee (machine, cron).
-  //
-  // `/projets/tableau` rend l'avancement COMPTE et le retard DEDUIT : rien de tout cela n'est
-  // stocke. Un pourcentage recopie serait faux entre deux rafraichissements, et un pourcentage
-  // faux est pire qu'absent parce qu'il rassure.
   // DOCUMENTS (App\Dms) -- 15 operations, aucun appelant jusqu'ici.
   //
   // Le televersement est en multipart : `request()` laisse alors le navigateur composer l'en-tete,
@@ -1196,15 +1190,6 @@ export const api = {
       body: { droitAcces: droitAccesId },
     }),
 
-  tableauProjets: () => request('/api/projets/tableau'),
-  creerProjet: (corps) => request('/api/projects', { method: 'POST', body: corps, ld: true }),
-  majProjet: (id, corps) => request(`/api/projects/${id}`, { method: 'PATCH', body: corps }),
-  // Filtrees par le serveur — voir `contactsClient`.
-  tachesProjet: (projetId) =>
-    request('/api/project_tasks', { query: { project: `/api/projects/${projetId}` } }),
-  creerTacheProjet: (corps) => request('/api/project_tasks', { method: 'POST', body: corps, ld: true }),
-  majTacheProjet: (id, corps) => request(`/api/project_tasks/${id}`, { method: 'PATCH', body: corps }),
-  supprimerTacheProjet: (id) => request(`/api/project_tasks/${id}`, { method: 'DELETE' }),
   creerOpportunite: (corps) => request('/api/opportunities', { method: 'POST', body: corps, ld: true }),
   majOpportunite: (id, corps) => request(`/api/opportunities/${id}`, { method: 'PATCH', body: corps }),
   // Le detail d'une affaire, pour retrouver SON CLIENT. La carte du pipeline ne porte que le nom

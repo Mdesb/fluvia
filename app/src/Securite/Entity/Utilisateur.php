@@ -199,7 +199,7 @@ class Utilisateur implements UserInterface, PasswordAuthenticatedUserInterface
     // L'e-mail reste dehors, pour la meme raison qu'au-dessus : nommer l'encadrant d'un creneau
     // demande de savoir QUI encadre, pas comment le joindre. Le repli du frontal le prefere quand il
     // est la (`e.email || e.nom`) et retombe sur le nom quand il ne l'est pas — c'est le cas ici.
-    #[Groups(['utilisateur:read', 'utilisateur:write', 'me:read', 'caution_mouvement:read', 'activity:read', 'project_task:read', 'project:read', 'ticket:read', 'message:read', 'document_version:read', 'session:read', 'sos:read', 'qualif:read', 'affect:read'])]
+    #[Groups(['utilisateur:read', 'utilisateur:write', 'me:read', 'caution_mouvement:read', 'activity:read', 'ticket:read', 'message:read', 'document_version:read', 'session:read', 'sos:read', 'qualif:read', 'affect:read'])]
     private string $nom = '';
 
     /**
