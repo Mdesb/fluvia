@@ -450,7 +450,7 @@ final class WebsiteController extends AbstractController
      * Les modules que l'éditeur vend RÉELLEMENT.
      *
      * ⚠ **UNE CAPACITÉ QUI EXISTE N'EST PAS UNE CAPACITÉ EN VENTE.** `ModuleCatalog` liste les
-     * capacités du produit ; trois d'entre elles — hébergement, restauration, séjours — n'ont
+     * capacités du produit ; trois d'entre elles — hébergement, restauration, séjours (les deux premières retirées du produit le 14/12/2026) — n'ont
      * aucune option active. La page annonçait donc « 20 modules » et en vantait trois qu'un
      * visiteur ne pouvait pas acheter, pendant que la section Tarifs n'en proposait que dix-sept :
      * la même page se contredisait.

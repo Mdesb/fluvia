@@ -10,7 +10,7 @@ namespace App\Website\Port;
  * **Le défaut que ce port supprime.** La page d'accueil listait ses modules depuis
  * {@see \App\Website\Service\ModuleCatalog}, c'est-à-dire depuis le catalogue des CAPACITÉS du
  * produit. Or une capacité qui existe n'est pas une capacité en vente : trois d'entre elles —
- * hébergement, restauration, séjours — n'ont aucune option active. Le site annonçait donc « 20
+ * hébergement, restauration, séjours (les deux premières retirées du produit le 14/12/2026) — n'ont aucune option active. Le site annonçait donc « 20
  * modules » et en vantait trois qu'un visiteur ne pouvait pas acheter, pendant que la section
  * Tarifs, elle, n'en proposait que dix-sept. **La même page se contredisait.**
  *

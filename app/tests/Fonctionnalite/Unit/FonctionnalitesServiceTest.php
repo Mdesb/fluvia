@@ -75,6 +75,22 @@ final class FonctionnalitesServiceTest extends KernelTestCase
         $this->fonctionnalites->definir($this->etablissement, 'capacite_inexistante', true, null);
     }
 
+    /** Stay reste activable ; hébergement, restauration et projets, retirés le 14/12/2026, sont refusés. */
+    public function testStayResteActivableEtLesModulesRetiresSontRefuses(): void
+    {
+        $this->fonctionnalites->definir($this->etablissement, 'stay', true, null);
+        self::assertTrue($this->fonctionnalites->estActive($this->etablissement, 'stay'));
+
+        foreach (['lodging', 'dining', 'project'] as $retire) {
+            try {
+                $this->fonctionnalites->definir($this->etablissement, $retire, true, null);
+                self::fail(sprintf('« %s » devrait être refusé.', $retire));
+            } catch (\InvalidArgumentException) {
+                self::assertFalse($this->fonctionnalites->estActive($this->etablissement, $retire));
+            }
+        }
+    }
+
     public function testAppliquerPresetActiveToutesLesCapacitesDeLaVerticale(): void
     {
         $codes = $this->fonctionnalites->appliquerPreset($this->etablissement, Metier::Piscine);

@@ -141,7 +141,7 @@ final class EditorWebsiteProvider implements ProviderInterface
     }
 
     /**
-     * Les neuf activites de D15, avec leurs libelles.
+     * Les sept activites de D15, avec leurs libelles.
      *
      * ⚠ **L'ECRAN NE LES REECRIT PAS.** Les libelles vivent dans l'enumeration ; une seconde
      * orthographe en JavaScript deriverait au premier libelle corrige, et l'ecran proposerait

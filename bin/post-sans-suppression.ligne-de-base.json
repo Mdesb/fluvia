@@ -131,7 +131,6 @@
         "Piscine/Entity/Poss.php",
         "Piscine/Entity/QualificationEncadrant.php",
         "Platform/Entity/Notification.php",
-        "Project/Entity/Project.php",
         "Recouvrement/Entity/IncidentImpaye.php",
         "Recouvrement/Entity/PolitiqueRecouvrement.php",
         "Recouvrement/Entity/RepresentationSepa.php",

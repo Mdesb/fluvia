@@ -39,11 +39,8 @@ use App\Fonctionnalite\Enum\Metier;
  * `./infra/ordonnanceur.sh --lister` dit ce qui est autorisé, et
  * `php bin/console platform:scheduler:run --status` dit ce qui a réellement tourné.
  *
- * ⚠ TROIS MODULES SONT VENDUS SANS POUVOIR SERVIR, et leur description le dit maintenant. Mesuré
- * contre `Padel` pris comme témoin (20 ressources API, 36 entités, des écrans) : `Lodging` a ZÉRO
- * entité et ZÉRO ressource API — il ne peut pas enregistrer une chambre ; `Stay` (9 entités) et
- * `Dining` (9 entités) ont un serveur mais AUCUN écran. Les trois sont activables et facturés.
- * Retirer une option de la vitrine est un arbitrage produit : il est posé à Maxime, pas pris ici.
+ * ⚠ UN MODULE EST ACTIVABLE SANS POUVOIR SERVIR (`Stay`), et sa description le dit. `Lodging` et
+ * `Dining`, qui étaient dans le même cas, ont été retirés le 14/12/2026 (décision de Maxime).
  */
 final class CatalogueCapacites
 {
@@ -79,7 +76,7 @@ final class CatalogueCapacites
      * ⚠ LISTE NOMMÉE, ET CHAQUE ENTRÉE PORTE SA MESURE. Le nombre d'entités et d'écrans n'est pas
      * dérivable à l'exécution sans parcourir tout le code source ; il faut donc le dire. Mais une
      * liste qui dit une absence **s'inverse en vieillissant** : le jour où quelqu'un construit
-     * `lodging`, ces trois lignes deviennent le contraire du vrai, et le module resterait gratuit
+     * `stay`, cette ligne devient le contraire du vrai, et le module resterait gratuit
      * pour toujours sans que personne le remarque.
      *
      * C'est pourquoi `bin/garde-fou-modules-non-servables.php` refuse la poussée dès qu'un module
@@ -88,17 +85,12 @@ final class CatalogueCapacites
     private static function peutServir(CapaciteCode $code): bool
     {
         return match ($code) {
-            // 0 entité, 0 ressource API, 0 écran — cinq fichiers de domaine pur, rien de persisté.
-            // Il ne peut pas enregistrer une chambre.
-            CapaciteCode::Lodging,
             // 2 entités, 2 ressources — et un écran depuis le 05/09/2026 (Séjours : ouvrir une note,
             // la facturer, la clôturer, la régler). ⚠ CE COMMENTAIRE DISAIT « 0 écran » : une mesure
             // d'absence ne vieillit pas imprécise, elle devient le contraire du vrai. Le module reste
             // hors vente par décision du 16/09/2026 — pas faute d'écran, mais parce qu'il est encore
             // en chantier ; la taille gelée du garde-fou a été relevée le même jour.
-            CapaciteCode::Stay,
-            // 2 entités, 1 ressource, 0 écran — le serveur existe, personne ne peut s'en servir.
-            CapaciteCode::Dining => false,
+            CapaciteCode::Stay => false,
             default => true,
         };
     }
@@ -224,12 +216,6 @@ final class CatalogueCapacites
                 "L'argent qui sort, en face de celui qui rentre : factures fournisseurs, notes de frais, trésorerie, et rapprochement avec les lignes de votre relevé bancaire.",
                 'metier',
             ),
-            CapaciteCode::Lodging => new DescripteurCapacite(
-                $code->value,
-                'Hébergement',
-                "Chambres et couchages : qui dort où, quelles nuits, et ce que le séjour coûte au final. ⚠ Module en construction — il n'a encore ni écran ni stockage : l'activer aujourd'hui n'ajoute rien à votre logiciel.",
-                'metier',
-            ),
             CapaciteCode::Musee => new DescripteurCapacite(
                 $code->value,
                 'Musée',
@@ -283,12 +269,6 @@ final class CatalogueCapacites
                 "Les evenements de l'etablissement arrivent la ou l'equipe travaille deja : Slack, Teams ou Discord. Un seul module pour les trois, parce que c'est le meme envoi.",
                 'metier',
             ),
-            CapaciteCode::Dining => new DescripteurCapacite(
-                $code->value,
-                'Restauration',
-                "Ce qui se consomme sur place : la carte, le service, et l'addition réglée à table ou reportée sur le séjour. ⚠ Module en construction — le serveur existe, il n'a pas encore d'écran.",
-                'metier',
-            ),
             CapaciteCode::SmartFlow => new DescripteurCapacite(
                 $code->value,
                 'Smart Flow',
@@ -312,12 +292,6 @@ final class CatalogueCapacites
                 'Cautions',
                 "Les cautions prises au guichet, leurs retenues et leurs restitutions, suivies en un seul endroit avec le solde consigné.",
                 'finance',
-            ),
-            CapaciteCode::Project => new DescripteurCapacite(
-                $code->value,
-                'Projets',
-                "Les projets de l'établissement et leurs tâches, distribués à l'équipe, avec qui fait quoi et pour quand.",
-                'metier',
             ),
             CapaciteCode::Marketing => new DescripteurCapacite(
                 $code->value,

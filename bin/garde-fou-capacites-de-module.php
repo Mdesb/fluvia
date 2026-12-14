@@ -18,7 +18,7 @@ declare(strict_types=1);
  * toujours, et rien ne le dit. Ni erreur, ni journal — l'écran est simplement absent.
  *
  * Mesure du 01/09/2026 : **neuf modules sur quatorze** étaient dans cet état — `finance`,
- * `lodging`, `musee`, `padel`, `patinoire`, `piscine`, `social`, `sport`, `stay`. En base, douze
+ * `lodging` (retiré le 14/12/2026), `musee`, `padel`, `patinoire`, `piscine`, `social`, `sport`, `stay`. En base, douze
  * codes distincts, pas une seule verticale.
  *
  * ⚠ ET CINQ D'ENTRE EUX AFFIRMAIENT LE CONTRAIRE DANS LEUR PROPRE DOCBLOC :

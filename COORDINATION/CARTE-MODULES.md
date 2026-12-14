@@ -37,7 +37,7 @@ Deux colonnes seulement comptent :
 | **Piscine** | 53 | ~4 | Ouvert le 26/08 : seuil POSS en tête d'écran, casiers en grille. ⚠ **`presents` est affiché sans que sa source ait été vérifiée** — un chiffre de sécurité. |
 | **Patinoire** | 34 | 13 | Le plus complet des verticaux. Parc de patins, affûtage, cautions, liste d'attente. |
 | **Sport** | 31 | ~0 | Abonnements fitness, prélèvements. Aucun écran. |
-| **Lodging / Stay / Dining** | — | 0 | Hébergement : la nuitée et le tarif par nuit existent. Séjour et restauration : rien d'atteignable. |
+| **Stay** | — | 0 | Séjour : rien d'atteignable. (Lodging et Dining retirés le 14/12/2026, D140.) |
 
 ## L'argent et la conformité
 
@@ -124,7 +124,6 @@ est conservé **à dessein**, avec l'explication dans `AppShell.jsx`.
 | **Social** | 11 opérations, aucun écran | Comptes, composition, **détail par compte** d'un envoi partiel |
 | **Sport** | `EvenementSOS` listable mais jamais listé | Appels d'urgence en tête, présences isolées, abonnements |
 | **Legal** | *n'existait pas* | Six documents composés depuis une fiche de faits |
-| **Project** | *n'existait pas* | Projets et tâches, avancement compté, retard déduit |
 | **Crm** | pas de contacts, pas de pipeline | Contacts d'une société, pipeline dont trois étapes se lisent du devis |
 | **Reservation** | un seul modèle de réservation | Placement libre, horaires et absences, vue semaine |
 

@@ -9,8 +9,8 @@ namespace App\Crm\Enum;
  *
  * **Quatre valeurs, et surtout pas de « tâche ».** Une tâche commerciale n'est pas un objet : c'est le
  * *prochain geste* d'un échange qui a déjà eu lieu, et il vit sur l'activité elle-même
- * (`nextActionAt`). En faire une entité créerait une seconde liste de choses à faire à côté du module
- * `Project` — et deux listes de travail dans un même produit, personne ne regarde les deux.
+ * (`nextActionAt`). En faire une entité créerait une seconde liste de choses à faire à côté de la boîte de travail du produit — et deux listes
+ * de travail dans un même produit, personne ne regarde les deux.
  *
  * > **Ce n'est pas parce qu'on peut ranger une chose ailleurs qu'il faut lui construire un tiroir.**
  */

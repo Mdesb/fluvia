@@ -16,7 +16,7 @@ use App\Tests\Crm\CrmApiTestCase;
  * **décidés** et la relation continue : il n'y a rien à fermer. On a donc refusé d'introduire un objet
  * « tâche commerciale » avec sa case à cocher, parce qu'une liste de tâches qu'il faut penser à vider
  * ne se vide jamais — et parce qu'elle aurait ouvert **une seconde boîte de travail** à côté de
- * `Project`, dont personne ne regarde les deux.
+ * celles du produit, dont personne ne regarde les deux.
  *
  * À la place, l'état « relance en attente » est **déduit** : elle tient tant qu'aucune activité plus
  * récente n'existe sur la même cible. Rappeler, c'est enregistrer l'appel — et l'ancienne relance

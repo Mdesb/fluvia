@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Website;
 
 use App\DataFixtures\SocleFixtures;
+use App\Fonctionnalite\Enum\EstablishmentActivity;
 use App\Tests\SocleApiTestCase;
 use App\Website\Entity\Trade;
 use Doctrine\ORM\EntityManagerInterface;
@@ -111,11 +112,18 @@ final class EditorTradeApiTest extends SocleApiTestCase
 
         self::assertStringContainsString('lancer_de_boule', $message, 'le refus doit citer ce qui a été reçu');
 
-        // ⚠ Les neuf, toutes : un message qui n'en nommerait que quelques-unes serait pire que rien.
-        foreach (['entry', 'resource_booking', 'membership', 'equipment_rental', 'product_sale',
-            'coaching', 'appointment', 'lodging', 'dining'] as $activite) {
+        // ⚠ Les sept, toutes : un message qui n'en nommerait que quelques-unes serait pire que rien.
+        // La liste est lue dans l'énumération ; `assertCount` prouve qu'elle n'est pas vide.
+        $activites = array_map(static fn (EstablishmentActivity $a): string => $a->value, EstablishmentActivity::cases());
+        self::assertCount(7, $activites);
+        foreach ($activites as $activite) {
             self::assertStringContainsString($activite, $message, sprintf('le refus doit nommer « %s »', $activite));
         }
+
+        // Hébergement et restauration ont été retirés (14/12/2026) : le même message, qui prouve que
+        // les sept autres y sont, ne les nomme plus.
+        self::assertStringNotContainsString('lodging', $message);
+        self::assertStringNotContainsString('dining', $message);
 
         // Et rien n'a été écrit : un refus qui laisserait une ligne à moitié posée serait pire que
         // l'acceptation, puisqu'il annonce le contraire de ce qu'il a fait.

@@ -162,7 +162,7 @@ function afficher(v) {
 //
 // **Treize défauts de cette seule cause ont été confirmés le 28/08**, dans dix modules : le mandat
 // d'une ligne de remise SEPA, le barème d'une retenue de caution, l'impayé d'une représentation,
-// l'agent d'un ticket, l'assigné d'une tâche, le déposant d'un document, l'auteur d'une activité,
+// l'agent d'un ticket, l'assigné d'une tâche (module retiré depuis), le déposant d'un document, l'auteur d'une activité,
 // le rôle d'un plafond, le fournisseur d'une commande et d'une facture, l'article d'une ligne de
 // commande et d'un mouvement de stock, l'espace d'une alerte SOS.
 //
@@ -208,13 +208,13 @@ function trouver(reference, liste) {
 
 // « JE NE SAIS PAS » N'EST PAS « IL N'Y EN A PAS », ET L'ÉCRAN NE DOIT PAS CONFONDRE LES DEUX.
 //
-// `Utilisateur` n'expose aucune propriété aux groupes de sérialisation de cinq modules (CRM,
-// Projets, DMS, Assistance, Cautions) : l'agent d'un ticket, l'assigné d'une tâche, le déposant d'un
+// `Utilisateur` n'expose aucune propriété aux groupes de sérialisation de quatre modules (CRM,
+// DMS, Assistance, Cautions) : l'agent d'un ticket, l'assigné d'une tâche (module retiré), le déposant d'un
 // document reviennent en **IRI nue**, sans nom. Les écrans lisaient `u?.nom` et repliaient sur une
 // phrase — et la phrase choisie AFFIRMAIT :
 //
 //     {nomUtilisateur(t.affecteA) || 'non affecté'}     ← la file d'assistance
-//     {t.assignee?.nom || 'non assignée'}               ← les tâches d'un projet
+//     {t.assignee?.nom || 'non assignée'}               ← les tâches d'un projet (module retiré depuis)
 //
 // Un ticket bel et bien pris en charge s'annonçait donc « non affecté ». Deux agents le prennent, ou
 // personne ne le prend en croyant qu'un autre s'en occupe. Ce n'est plus une colonne vide, c'est une

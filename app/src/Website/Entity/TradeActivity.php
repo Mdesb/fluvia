@@ -10,14 +10,14 @@ use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Une activite declaree par un metier, parmi les neuf de D15.
+ * Une activite declaree par un metier, parmi les sept de D15.
  *
  * ── POURQUOI UNE TABLE ET PAS UNE COLONNE JSON ─────────────────────────────────────────────────
  *
  * Trois raisons, dans l'ordre d'importance.
  *
  * 1. **`enumType` refuse DANS LES DEUX SENS.** Une colonne typee echoue a l'ecriture *et* a
- *    l'hydratation si la valeur sort des neuf. Une liste JSON n'echoue qu'a l'endroit ou quelqu'un
+ *    l'hydratation si la valeur sort des sept. Une liste JSON n'echoue qu'a l'endroit ou quelqu'un
  *    a pense a valider — c'est-a-dire chez le premier ecrivain, jamais chez le second.
  * 2. **La question du tunnel est l'inverse de celle de la page.** « Quels metiers portent la
  *    location de materiel ? » se lit ici par un `WHERE` indexe ; en JSON, c'est un balayage.
@@ -43,7 +43,7 @@ class TradeActivity
     private ?Trade $trade = null;
 
     /**
-     * ⚠ **UNE VALEUR HORS DES NEUF FAIT LEVER A L'HYDRATATION**, donc sur la page publique et pas
+     * ⚠ **UNE VALEUR HORS DES SEPT FAIT LEVER A L'HYDRATATION**, donc sur la page publique et pas
      * devant celui qui a ecrit. C'est assume : c'est le comportement de `CatalogueCapacites`, le
      * seul des neuf points de figement qui ait crie, et donc le seul corrige le jour meme. Une
      * lecture tolerante afficherait un metier ampute d'une activite, indiscernable d'un metier sain.

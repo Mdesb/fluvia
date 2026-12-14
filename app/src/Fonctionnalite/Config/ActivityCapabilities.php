@@ -11,7 +11,7 @@ use App\Fonctionnalite\Service\CatalogueCapacites;
 use App\Membership\Entity\Membership;
 
 /**
- * Ce que chaque activite allume — et le classement des vingt-six capacites.
+ * Ce que chaque activite allume — et le classement des capacites.
  *
  * ── POURQUOI EN CODE ET PAS EN BASE ────────────────────────────────────────────────────────────
  *
@@ -34,9 +34,9 @@ use App\Membership\Entity\Membership;
  * dise — le test cense l'attraper reste vert, parce qu'il ne verifie que la non-vacuite et que les
  * deux communes la garantissent toujours.
  *
- * Les deux `match` ci-dessous n'ont donc pas de branche par defaut : une dixieme activite ou une
- * vingt-septieme capacite fait lever `\UnhandledMatchError`. C'est bruyant, et c'est voulu — sur
- * les neuf endroits ou la liste des metiers est figee aujourd'hui, le seul qui ait ete corrige le
+ * Les deux `match` ci-dessous n'ont donc pas de branche par defaut : une huitieme activite ou une
+ * capacite de plus fait lever `\UnhandledMatchError`. C'est bruyant, et c'est voulu — sur
+ * les endroits ou la liste des metiers est figee aujourd'hui, le seul qui ait ete corrige le
  * jour meme est precisement celui qui criait.
  */
 final class ActivityCapabilities
@@ -44,9 +44,9 @@ final class ActivityCapabilities
     /**
      * Les capacites qu'une activite allume.
      *
-     * ⚠ **LA TABLE S'ECRIT DANS CE SENS, ET DANS CELUI-LA SEULEMENT.** Neuf entrees lisibles d'un
+     * ⚠ **LA TABLE S'ECRIT DANS CE SENS, ET DANS CELUI-LA SEULEMENT.** Sept entrees lisibles d'un
      * coup d'oeil. Le sens inverse — « quelles activites servent cette capacite ? » — se DERIVE en
-     * parcourant les neuf ({@see self::coverageOf()}). Deux tables ecrites a la main divergeraient
+     * parcourant les activites ({@see self::coverageOf()}). Deux tables ecrites a la main divergeraient
      * au premier ajout ; une ecrite et une derivee, non.
      *
      * `Casiers` sous `EquipmentRental` n'est pas une facilite de classement : `paquet.md` ecrit
@@ -84,13 +84,6 @@ final class ActivityCapabilities
                 CapaciteCode::Reservation,
                 CapaciteCode::Agenda,
             ],
-            EstablishmentActivity::Lodging => [
-                CapaciteCode::Lodging,
-                CapaciteCode::Stay,
-            ],
-            EstablishmentActivity::Dining => [
-                CapaciteCode::Dining,
-            ],
         };
     }
 
@@ -119,10 +112,7 @@ final class ActivityCapabilities
             CapaciteCode::Casiers,
             CapaciteCode::BoutiqueEnLigne,
             CapaciteCode::Encadrants,
-            CapaciteCode::Agenda,
-            CapaciteCode::Lodging,
-            CapaciteCode::Stay,
-            CapaciteCode::Dining => CapabilityCoverage::ByActivity,
+            CapaciteCode::Agenda => CapabilityCoverage::ByActivity,
 
             // ⚠ Le socle, avec l'argument de `PresetVerticale::COMMUNES` : tout exploitant tient des
             //   comptes et vend des marchandises. Les omettre ne decrirait pas un metier, ca
@@ -142,7 +132,7 @@ final class ActivityCapabilities
             CapaciteCode::Import,
             CapaciteCode::Ocr,
             CapaciteCode::Caution,
-            CapaciteCode::Project,
+            CapaciteCode::Stay,
             CapaciteCode::Marketing,
             CapaciteCode::Personnel => CapabilityCoverage::OwnRule,
 

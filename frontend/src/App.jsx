@@ -28,7 +28,6 @@ import Autorisations from './pages/Autorisations.jsx'
 import MentionsLegales from './pages/MentionsLegales.jsx'
 import Campagnes from './pages/Campagnes.jsx'
 import Pipeline from './pages/Pipeline.jsx'
-import Projets from './pages/Projets.jsx'
 import Documents from './pages/Documents.jsx'
 import Social from './pages/Social.jsx'
 import Sport from './pages/Sport.jsx'
@@ -546,7 +545,6 @@ export default function App() {
       {onglet === 'api' && <DocumentationApi />}
       {onglet === 'affaires' && <Pipeline etabActif={etabActif} droits={droits} onNaviguer={naviguer} />}
       {onglet === 'campagnes' && <Campagnes etabActif={etabActif} droits={droits} />}
-      {onglet === 'projets' && <Projets etabActif={etabActif} droits={droits} />}
       {onglet === 'documents' && <Documents etabActif={etabActif} droits={droits} />}
       {onglet === 'imports' && <Imports etabActif={etabActif} droits={droits} />}
       {onglet === 'social' && <Social etabActif={etabActif} droits={droits} />}

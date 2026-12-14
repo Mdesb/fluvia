@@ -24,12 +24,12 @@ use PHPUnit\Framework\TestCase;
  * INTEGRATION CONTINUE, avant la fusion, plutot qu'en production.
  *
  * ⚠ **LA SOMME EST L'ASSERTION PRINCIPALE.** Elle ne verifie pas un comportement, elle verifie une
- * COUVERTURE : que les vingt-six capacites ont chacune recu exactement un regime. C'est la seule
+ * COUVERTURE : que toutes les capacites ont chacune recu exactement un regime. C'est la seule
  * forme qui distingue « classee ailleurs » de « oubliee ».
  */
 final class ActivityCapabilitiesTest extends TestCase
 {
-    public function testLesVingtSixCapacitesSontToutesClassees(): void
+    public function testToutesLesCapacitesSontClassees(): void
     {
         $parRegime = [];
 
@@ -96,6 +96,22 @@ final class ActivityCapabilitiesTest extends TestCase
             array_keys($union),
             'La table des activités et le classement des capacités décrivent le même ensemble, ou ils mentent l\'un sur l\'autre.',
         );
+    }
+
+    /** Stay survit au retrait de l'activité d'hébergement : règle propre, aucune activité ne l'allume. */
+    public function testStayResteActivableSansActivite(): void
+    {
+        self::assertNotNull(CapaciteCode::tryFrom('stay'), 'témoin : le code existe');
+        self::assertNull(CapaciteCode::tryFrom('lodging'));
+        self::assertNull(CapaciteCode::tryFrom('dining'));
+        self::assertNull(EstablishmentActivity::tryFrom('lodging'));
+        self::assertNull(EstablishmentActivity::tryFrom('dining'));
+        self::assertCount(7, EstablishmentActivity::cases());
+
+        foreach (EstablishmentActivity::cases() as $activity) {
+            self::assertNotContains(CapaciteCode::Stay, ActivityCapabilities::of($activity));
+        }
+        self::assertSame(CapabilityCoverage::OwnRule, ActivityCapabilities::coverageOf(CapaciteCode::Stay));
     }
 
     /**
