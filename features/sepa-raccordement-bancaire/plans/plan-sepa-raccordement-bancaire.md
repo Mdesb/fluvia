@@ -137,3 +137,11 @@ Lu : `docs/references/README.md` — présentes : doctrine dbal/orm/migrations, 
 - **Q-E — reste UNVERIFIED (non bloquant) :** les crédits figurent-ils dans le camt.054 RDD de la banque ? Sinon, seule la confirmation manuelle existe pour les fichiers. À demander à la première banque d'un exploitant pilote.
 - **Q-F — à trancher, non bloquante :** M5 ne change le défaut que pour les établissements **sans** politique ou créés après. Les établissements ayant déjà une ligne `recouvrement_politique` gardent `apres_representation_echouee` (indistinguable d'un choix explicite). Faut-il les basculer à la main un par un (écran de politique existant), ou en bloc par une reprise ? Sans réponse : on ne touche à rien.
 - **D112 :** levée consignée à l'étape 0.
+
+## 7. Ajouts après la revue des étapes 2-4 (15/12/2026)
+
+- **P2 renforcée (étapes 5 et 10).** La préparation d'une remise exclut toute référence d'échéance portée par une ligne de remise non `annulee`, **rejetée comprise** : Réservation et CardFallback ne portent aucun état de rejet (un no-show rejeté reste `a_facturer`, une dette rejetée reste `collectedAt IS NULL`), seule la ligne de remise empêche leur re-présentation. Test obligatoire par verticale à l'étape 10 : « rejet puis nouvelle préparation = pas de re-présentation ». Un rejet après confirmation conserve `Facturee` / `collectedAt` (pas de remise à zéro, la spec exclut la représentation automatique) ; la dette vit dans l'incident d'impayé.
+- **Périmètre du port.** `marquerTransmises`, `marquerCollectees`, `marquerRejetee` reçoivent l'établissement et ne touchent que ses échéances (une référence d'un autre établissement, ou une `originReference` homonyme sur un autre mandat, est sans effet).
+- **Ne pas déployer les étapes 1 à 4 avant l'étape 5** (la génération appelle encore `marquerCollectees` sur des échéances `a_venir`).
+- **UNVERIFIED pour l'étape 14** : `collection_day` (1-28) ne tient pas compte des jours ouvrés TARGET2 ; une date de prélèvement tombant un jour non ouvré doit être décalée (règle à fixer sur la fiche ISO 20022 / guide EPC, sinon rejet bancaire).
+- **Étape 16** : la ligne `sepa_connector_config` n'a pas de chemin de création au lot 1 (pas de `Post`) ; l'étape 16 apporte la création (ou un upsert) et l'audit `sepa.connecteur_modifie` — G-3 n'est atteignable qu'à ce moment-là.
