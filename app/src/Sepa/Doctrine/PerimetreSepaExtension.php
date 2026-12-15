@@ -15,6 +15,7 @@ use App\Sepa\Entity\LigneRemiseSepa;
 use App\Sepa\Entity\MandatSepa;
 use App\Sepa\Entity\RejetSepa;
 use App\Sepa\Entity\RemiseSepa;
+use App\Sepa\Entity\SepaConnectorConfig;
 use Doctrine\ORM\QueryBuilder;
 use Symfony\Bundle\SecurityBundle\Security;
 
@@ -29,6 +30,7 @@ final class PerimetreSepaExtension implements QueryCollectionExtensionInterface,
     /** @var array<class-string, list<string>> Relations à joindre depuis la racine jusqu'à « etablissement ». */
     private const CHAINES = [
         ConfigCreancierSepa::class => [],
+        SepaConnectorConfig::class => [],
         MandatSepa::class => [],
         RemiseSepa::class => [],
         LigneRemiseSepa::class => ['remise'],

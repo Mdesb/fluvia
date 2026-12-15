@@ -228,7 +228,7 @@ final class GenerationRemiseHandler
         // defaut dans l'autre sens.
         $this->em->flush();
 
-        $source->marquerCollectees($remise, $referencesOrigine);
+        $source->marquerCollectees($etablissement, $remise, $referencesOrigine);
         $this->em->flush();
 
         // ── COLLECTE RÉUSSIE : ON L'ANNONCE (D2) ────────────────────────────────────────────────

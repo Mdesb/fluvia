@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Sepa\Service;
 
 use App\Organisation\Entity\Etablissement;
+use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\RemiseSepa;
 use App\Sepa\Port\EcheanceSepaSource;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -34,10 +35,29 @@ final class CompositeEcheanceSepaSource implements EcheanceSepaSource
         return $dues;
     }
 
-    public function marquerCollectees(RemiseSepa $remise, array $referencesOrigine): void
+    public function marquerCollectees(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
     {
         foreach ($this->sources as $source) {
-            $source->marquerCollectees($remise, $referencesOrigine);
+            $source->marquerCollectees($etablissement, $remise, $referencesOrigine);
         }
+    }
+
+    public function marquerTransmises(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
+    {
+        foreach ($this->sources as $source) {
+            $source->marquerTransmises($etablissement, $remise, $referencesOrigine);
+        }
+    }
+
+    public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult
+    {
+        foreach ($this->sources as $source) {
+            $result = $source->marquerRejetee($etablissement, $referenceOrigine);
+            if ($result->recognized) {
+                return $result;
+            }
+        }
+
+        return RejectionResult::notMine();
     }
 }

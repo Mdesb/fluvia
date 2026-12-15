@@ -9,6 +9,7 @@ use App\Platform\Notification\ClientNotification;
 use App\Platform\Notification\ClientNotifierInterface;
 use App\Platform\Notification\NotificationOutcome;
 use App\Sepa\Command\PreNotifyUpcomingDebitsCommand;
+use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Entity\ConfigCreancierSepa;
 use App\Sepa\Entity\DebitPreNotification;
@@ -273,8 +274,17 @@ final class SourceEcheanceStub implements EcheanceSepaSource
         )];
     }
 
-    public function marquerCollectees(RemiseSepa $remise, array $referencesOrigine): void
+    public function marquerCollectees(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
     {
+    }
+
+    public function marquerTransmises(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
+    {
+    }
+
+    public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult
+    {
+        return RejectionResult::notMine();
     }
 }
 

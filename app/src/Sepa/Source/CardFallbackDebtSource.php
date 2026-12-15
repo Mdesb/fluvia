@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Sepa\Source;
 
 use App\Organisation\Entity\Etablissement;
+use App\Crm\Recouvrement\ClientDebtorName;
+use App\Sepa\Dto\DebtorRef;
 use App\Sepa\Dto\EcheanceSepaDue;
+use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\CardFallbackDebt;
 use App\Sepa\Entity\RemiseSepa;
 use App\Sepa\Port\EcheanceSepaSource;
@@ -83,8 +86,19 @@ final class CardFallbackDebtSource implements EcheanceSepaSource
         return $dues;
     }
 
-    /** @param list<string> $referencesOrigine */
-    public function marquerCollectees(RemiseSepa $remise, array $referencesOrigine): void
+    public function marquerTransmises(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
+    {
+        // Rien à poser : la dette reste ouverte tant que l'encaissement n'est pas confirmé.
+    }
+
+    /**
+     * Confirmation de l'encaissement : seul moment où la dette est « collectée ». `originReference`
+     * n'est unique que PAR MANDAT : la recherche est bornée à l'établissement par la jointure du mandat.
+     * Ne flushe pas (l'appelant le fait).
+     *
+     * @param list<string> $referencesOrigine
+     */
+    public function marquerCollectees(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
     {
         if ([] === $referencesOrigine) {
             return;
@@ -92,8 +106,11 @@ final class CardFallbackDebtSource implements EcheanceSepaSource
 
         /** @var list<CardFallbackDebt> $dettes */
         $dettes = $this->em->getRepository(CardFallbackDebt::class)->createQueryBuilder('d')
+            ->innerJoin('d.mandate', 'm')
+            ->andWhere('IDENTITY(m.etablissement) = :etablissement')
             ->andWhere('d.originReference IN (:references)')
             ->andWhere('d.collectedAt IS NULL')
+            ->setParameter('etablissement', $etablissement->getId(), 'uuid')
             ->setParameter('references', $referencesOrigine)
             ->getQuery()
             ->getResult();
@@ -102,7 +119,34 @@ final class CardFallbackDebtSource implements EcheanceSepaSource
             // L'instant métier est celui de la collecte, pas celui du traitement (D37).
             $dette->setCollectedAt($remise->getDateCollecte() ?? new \DateTimeImmutable());
         }
+    }
 
-        $this->em->flush();
+    /**
+     * Le redevable est le client du mandat (impayé seul, aucun accès coupé). Aucun état de rejet
+     * n'est porté ici : une dette déjà collectée le reste, et un rejeu rend de nouveau le redevable
+     * (l'idempotence est tenue par la ligne de remise, étape 10). Deux mandats d'un même
+     * établissement qui partageraient une `originReference` rendent « la mienne, sans redevable » :
+     * on ne devine pas lequel.
+     */
+    public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult
+    {
+        /** @var list<CardFallbackDebt> $dettes */
+        $dettes = $this->em->getRepository(CardFallbackDebt::class)->createQueryBuilder('d')
+            ->innerJoin('d.mandate', 'm')
+            ->andWhere('IDENTITY(m.etablissement) = :etablissement')
+            ->andWhere('d.originReference = :reference')
+            ->setParameter('etablissement', $etablissement->getId(), 'uuid')
+            ->setParameter('reference', $referenceOrigine)
+            ->getQuery()
+            ->getResult();
+
+        if ($dettes === []) {
+            return RejectionResult::notMine();
+        }
+        $client = \count($dettes) === 1 ? $dettes[0]->getMandate()?->getClient() : null;
+
+        return $client === null
+            ? RejectionResult::withoutDebtor()
+            : RejectionResult::withDebtor(new DebtorRef(ClientDebtorName::TYPE, (string) $client->getId()));
     }
 }

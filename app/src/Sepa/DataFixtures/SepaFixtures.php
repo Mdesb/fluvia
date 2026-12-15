@@ -10,6 +10,7 @@ use App\Crm\DataFixtures\CrmFixtures;
 use App\Crm\Entity\Client;
 use App\DataFixtures\SocleFixtures;
 use App\Organisation\Entity\Etablissement;
+use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Entity\ConfigCreancierSepa;
 use App\Platform\Notification\NotificationOutcome;
@@ -190,9 +191,18 @@ final class SepaFixtures extends Fixture implements DependentFixtureInterface
                 ];
             }
 
-            public function marquerCollectees(RemiseSepa $remise, array $referencesOrigine): void
+            public function marquerCollectees(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
             {
                 // Démonstration fixtures : aucun échéancier réel à mettre à jour côté verticale.
+            }
+
+            public function marquerTransmises(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
+            {
+            }
+
+            public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult
+            {
+                return RejectionResult::notMine();
             }
         };
 

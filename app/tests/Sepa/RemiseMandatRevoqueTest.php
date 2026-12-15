@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Sepa;
 
 use App\Organisation\Entity\Etablissement;
+use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Entity\MandatSepa;
 use App\Sepa\Entity\RemiseSepa;
@@ -130,10 +131,19 @@ final class RemiseMandatRevoqueTest extends SepaApiTestCase
                 ];
             }
 
-            public function marquerCollectees(RemiseSepa $remise, array $referencesOrigine): void
+            public function marquerCollectees(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
             {
                 // Aucun échéancier de verticale à mettre à jour : ce test mesure le filtre, pas la
                 // boucle de retour vers le métier.
+            }
+
+            public function marquerTransmises(Etablissement $etablissement, RemiseSepa $remise, array $referencesOrigine): void
+            {
+            }
+
+            public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult
+            {
+                return RejectionResult::notMine();
             }
         };
     }
