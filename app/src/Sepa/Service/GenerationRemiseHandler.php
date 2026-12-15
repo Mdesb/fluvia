@@ -12,20 +12,22 @@ use App\Sepa\Entity\RemiseSepa;
 use App\Sepa\Enum\SeqTpSepa;
 use App\Sepa\Enum\StatutMandatSepa;
 use App\Sepa\Enum\StatutRemiseSepa;
-use App\Sepa\Event\EcheancesCollecteesEvent;
-use App\Sepa\Port\CollecteurSepaInterface;
+use App\Sepa\Enum\SepaLineStatus;
 use App\Sepa\Port\EcheanceSepaSource;
-use App\Sepa\Service\DebitPreNotifier;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
  * Génère et transmet une remise SEPA pour un établissement à une date d'exécution donnée (plan §3) :
  * interroge le port `EcheanceSepaSource` fourni par la verticale appelante (Sport, Piscine…), résout
  * la `SeqTp` de chaque échéance (`SeqTpResolver`), construit la remise + ses lignes, génère le pain.008
- * (`Pain008Generator`, régime-aware via `ConfigCreancierSepa`), le transmet (`CollecteurSepaInterface`)
- * puis notifie la verticale des échéances collectées (`EcheanceSepaSource::marquerCollectees()`).
+ * (`Pain008Generator`, régime-aware via `ConfigCreancierSepa`).
+ *
+ * PRÉPARATION SEULE (plan sepa-raccordement-bancaire, étape 5) : la remise sort `generee` (XML prêt),
+ * ses lignes `preparee`. Rien n'est transmis à la banque, aucune échéance ne change d'état, aucun
+ * encaissement n'est écrit, aucun `EcheancesCollecteesEvent` n'est émis : la transmission est le geste
+ * de l'exploitant (étape 6), la confirmation de l'encaissement vient après (étape 7).
  */
 final class GenerationRemiseHandler
 {
@@ -36,13 +38,15 @@ final class GenerationRemiseHandler
      */
     private const DEVISE_SEPA = 'EUR';
 
+    /** Délai de dépôt à la banque quand l'établissement n'a pas de ligne `sepa_connector_config` (= défaut de la colonne). */
+    private const DEFAULT_PRESENTATION_DEADLINE_DAYS = 2;
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly SeqTpResolver $seqTpResolver,
         private readonly Pain008Generator $generator,
-        private readonly CollecteurSepaInterface $collecteur,
         private readonly DebitPreNotifier $preNotifier,
-        private readonly EventDispatcherInterface $dispatcher,
+        private readonly ConnectorResolver $connectorResolver,
     ) {
     }
 
@@ -72,13 +76,49 @@ final class GenerationRemiseHandler
             ));
         }
 
+
+        $connection = $this->em->getConnection();
+        $connection->beginTransaction();
+        try {
+            $remise = $this->prepare($etablissement, $dateExecution, $source);
+            $connection->commit();
+
+            return $remise;
+        } catch (\Throwable $e) {
+            if ($connection->isTransactionActive()) {
+                $connection->rollBack();
+            }
+
+            throw $e;
+        }
+    }
+
+    /** Corps de la préparation, dans la transaction ouverte par `generer()` (verrou compris). */
+    private function prepare(Etablissement $etablissement, \DateTimeImmutable $dateExecution, EcheanceSepaSource $source): RemiseSepa
+    {
         $config = $this->em->getRepository(ConfigCreancierSepa::class)->findOneBy(['etablissement' => $etablissement]);
         if (!$config instanceof ConfigCreancierSepa) {
             throw new UnprocessableEntityHttpException('Aucune configuration créancier SEPA (« ConfigCreancierSepa ») pour cet établissement.');
-
         }
 
-        $dues = $source->echeancesDues($etablissement, $dateExecution);
+        // ⚠ VERROU PAR ÉTABLISSEMENT, PRIS AVANT TOUTE LECTURE : deux `generer()` simultanés (double clic,
+        // deux onglets) liraient tous deux « aucune ligne ouverte » et créeraient deux remises avec les
+        // mêmes échéances (double prélèvement). `PESSIMISTIC_WRITE` sur la configuration créancier
+        // (`SELECT … FOR UPDATE`) sérialise les générations d'un même établissement ; le second appel
+        // attend, puis voit les lignes du premier (commit avant la libération du verrou).
+        $this->em->lock($config, LockMode::PESSIMISTIC_WRITE);
+
+        // ⚠ P2 : UNE ÉCHÉANCE DÉJÀ PORTÉE PAR UNE LIGNE DE REMISE NON ANNULÉE N'EST JAMAIS RE-PROPOSÉE.
+        //
+        // Depuis que la génération ne transmet plus, l'échéance reste `a_venir` (Sport) / `a_facturer`
+        // (no-show) / sans `collectedAt` (repli carte) tant que la remise n'est pas confirmée : sans
+        // cette garde, chaque génération reprendrait les mêmes échéances et les prélèverait deux fois.
+        // La clé est (mandat, référence) : `originReference` n'est unique que par mandat (deux mandats d'un
+        // même établissement peuvent partager une référence, cf. CardFallback).
+        // La ligne de remise est le seul témoin commun aux trois verticales. Une ligne REJETÉE compte
+        // aussi : Réservation et CardFallback ne portent aucun état de rejet, seule la ligne empêche
+        // la re-présentation (pas de représentation automatique). Seule une ligne `annulee` libère.
+        $dues = $this->withoutOpenLines($etablissement, $source->echeancesDues($etablissement, $dateExecution));
         if ($dues === []) {
             throw new UnprocessableEntityHttpException('Aucune échéance due pour cette date.');
         }
@@ -87,13 +127,17 @@ final class GenerationRemiseHandler
         $remise->setEtablissement($etablissement)
             ->setDateCreation(new \DateTimeImmutable())
             ->setDateCollecte($dateExecution)
-            ->setStatut(StatutRemiseSepa::Brouillon);
-        $this->em->persist($remise);
-        $this->em->flush();
-
+            ->setStatut(StatutRemiseSepa::Brouillon)
+            ->setEcheanceLimiteLe($dateExecution->modify(sprintf(
+                '-%d days',
+                $this->connectorResolver->configFor($etablissement)?->getPresentationDeadlineDays()
+                    ?? self::DEFAULT_PRESENTATION_DEADLINE_DAYS,
+            )));
+        // ⚠ RIEN N'EST PERSISTÉ AVANT LA FIN : l'identifiant est un UUID posé à la construction, donc ni le
+        // `messageId` ni les `EndToEndId` n'ont besoin d'un flush. Un refus (remise vide, mandat absent, XML
+        // en échec) ne laisse alors ni brouillon orphelin ni ligne flushable par un autre appel.
         $remise->setMessageId('REMISE-' . strtoupper(substr(hash('sha256', (string) $remise->getId()), 0, 20)));
 
-        $referencesOrigine = [];
         $seqTpVus = [];
         $nbExclues = 0;
         /** @var array<string, true> $motifsExclusion */
@@ -153,17 +197,17 @@ final class GenerationRemiseHandler
 
             $ligne = new LigneRemiseSepa();
             $ligne->setMandat($mandat)
+                ->setStatut(SepaLineStatus::Preparee)
                 ->setSeqTp($seqTp)
                 ->setMontantCentimes($due->montantCentimes)
                 ->setEndToEndId($this->genererEndToEndId($remise, ++$index))
                 ->setLibelle($due->libelle)
                 ->setReferenceOrigine($due->referenceOrigine);
             $remise->addLigne($ligne);
-            $this->em->persist($ligne);
 
-            $referencesOrigine[] = $due->referenceOrigine;
             $totalCentimes += $due->montantCentimes;
-            $mandat->setSequenceCourante($seqTp);
+            // ⚠ `sequenceCourante` n'est PAS posée ici : préparer n'est pas présenter. Elle le sera au dépôt
+            // (étape 6). Le FRST/RCUR de la remise vient de `nbCollectesReussies` (`SeqTpResolver`), pas d'elle.
         }
 
         $remise->setNbExclues($nbExclues)
@@ -198,48 +242,53 @@ final class GenerationRemiseHandler
             ->setStatut(StatutRemiseSepa::Generee);
 
         $remise->setContenuXml($this->generator->generer($remise, $config));
+        $this->em->persist($remise); // cascade `persist` sur les lignes
         $this->em->flush();
 
-        $referenceTransmission = $this->collecteur->transmettre($remise);
-        $remise->setReferenceTransmission($referenceTransmission)->setStatut(StatutRemiseSepa::Transmise);
-
-        // ⚠ LE COMPTEUR DE COLLECTES NE BOUGE PLUS ICI, ET C'EST DELIBERE.
+        // ⚠ LE COMPTEUR DE COLLECTES NE BOUGE PAS ICI, ET RIEN D'AUTRE NON PLUS. Ni transmission
+        // (étape 6), ni `marquerCollectees` ni `EcheancesCollecteesEvent` (étape 7, à la confirmation) :
+        // préparer un pain.008 n'est ni l'envoyer ni l'encaisser. Le compteur FRST/RCUR est incrémenté
+        // à la confirmation et décrémenté au rejet d'une ligne confirmée (plan P4) ; tant que rien ne
+        // confirme, tout part en FRST, le sens sûr (un FRST présenté à tort passe, un RCUR à tort est rejeté).
         //
-        // Cette boucle appelait `incrementerCollectesReussies()` sur chaque mandat, en lisant le
-        // retour du port comme un accuse de reception. Il n'en est pas un — et il ne le serait
-        // toujours pas avec une vraie banque : transmettre un pain.008 n'est pas collecter. La
-        // collecte se confirme des jours plus tard, par l'absence de rejet ou par un credit CAMT.
-        //
-        // ⚠ CE QUE CE COMPTEUR DECIDE : `SeqTpResolver` en deduit `RCUR` des qu'il depasse zero,
-        // `FRST` sinon. Un mandat compte a tort partait en RCUR a son PREMIER prelevement reel —
-        // motif de rejet bancaire, sur de l'argent, mandat par mandat.
-        //
-        // ⚠ ET RIEN NE LE DECREMENTAIT. `DeclarerRejetSepaProcessor` — la saisie manuelle d'un
-        // rejet, qui existe et a un ecran — lit le mandat sans toucher au compteur. Un mandat
-        // rejete restait donc compte comme collecte : le defaut etait atteignable AUJOURD'HUI, et
-        // pas seulement le jour d'un raccordement.
-        //
-        // CONSEQUENCE ASSUMEE : plus rien n'incremente, donc tout part en FRST jusqu'a ce qu'un
-        // vrai collecteur confirme des collectes. C'est le sens SUR de l'erreur — un FRST presente
-        // a tort est generalement accepte, un RCUR presente a tort est rejete.
-        //
-        // RESTE A FAIRE au raccordement, et pas dans ce lot : incrementer a la CONFIRMATION de
-        // collecte, et decrementer sur rejet. Les deux ensemble, sinon on reconstruit le meme
-        // defaut dans l'autre sens.
-        $this->em->flush();
-
-        $source->marquerCollectees($etablissement, $remise, $referencesOrigine);
-        $this->em->flush();
-
-        // ── COLLECTE RÉUSSIE : ON L'ANNONCE (D2) ────────────────────────────────────────────────
-        // Les échéances viennent de passer à `Prelevee`. Les modules qui les FACTURENT écoutent pour
-        // solder la facture d'échéance et écrire l'encaissement au grand livre (512 / 411). On émet
-        // un événement plutôt que d'appeler Facturation d'ici : `App\Sepa` ne connaît ni la facture
-        // ni la comptabilité. (Même « succès » que la collecte : simulé tant que la banque n'est pas
-        // raccordée — ce que l'écoute solde est donc daté de ce passage, cf. le listener.)
-        $this->dispatcher->dispatch(new EcheancesCollecteesEvent($referencesOrigine, $referenceTransmission));
+        // Les lignes (`reference_origine`) sont la seule trace de ce que la remise porte (garde P2).
 
         return $remise;
+    }
+
+    /**
+     * @param list<\App\Sepa\Dto\EcheanceSepaDue> $dues
+     *
+     * @return list<\App\Sepa\Dto\EcheanceSepaDue>
+     */
+    private function withoutOpenLines(Etablissement $etablissement, array $dues): array
+    {
+        if ($dues === []) {
+            return [];
+        }
+
+        $references = array_values(array_unique(array_map(static fn ($due): string => $due->referenceOrigine, $dues)));
+        /** @var array<string, true> $taken */
+        $taken = [];
+        foreach (array_chunk($references, 500) as $chunk) {
+            $found = $this->em->createQueryBuilder()
+                ->select('DISTINCT l.referenceOrigine AS ref', 'IDENTITY(l.mandat) AS mandate')
+                ->from(LigneRemiseSepa::class, 'l')
+                ->join('l.remise', 'r')
+                ->where('r.etablissement = :etablissement')
+                ->andWhere('l.statut <> :cancelled')
+                ->andWhere('l.referenceOrigine IN (:references)')
+                ->setParameter('etablissement', $etablissement->getId(), 'uuid')
+                ->setParameter('cancelled', SepaLineStatus::Annulee->value)
+                ->setParameter('references', $chunk)
+                ->getQuery()
+                ->getScalarResult();
+            foreach ($found as $row) {
+                $taken[bin2hex((string) $row['mandate']) . '|' . (string) $row['ref']] = true;
+            }
+        }
+
+        return array_values(array_filter($dues, static fn ($due): bool => !isset($taken[bin2hex($due->mandatId->toBinary()) . '|' . $due->referenceOrigine])));
     }
 
     private function genererEndToEndId(RemiseSepa $remise, int $index): string

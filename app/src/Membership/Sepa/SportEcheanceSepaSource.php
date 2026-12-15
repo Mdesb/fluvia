@@ -162,16 +162,14 @@ final class SportEcheanceSepaSource implements EcheanceSepaSource
     }
 
     /**
-     * Confirmation de l'encaissement : seul moment où l'échéance devient `prelevee`.
-     *
-     * `AVenir` reste accepté jusqu'à l'étape 5 du plan : `GenerationRemiseHandler` appelle encore
-     * cette méthode à la génération, sans passer par la transmission. À retirer avec l'étape 5.
+     * Confirmation de l'encaissement : seul moment où l'échéance devient `prelevee`, et seulement
+     * depuis `transmise` (la génération ne l'appelle plus, plan sepa-raccordement-bancaire étape 5).
      */
     public function marquerCollectees(Etablissement $etablissement, SepaRemiseSepa $remise, array $referencesOrigine): void
     {
         foreach ($referencesOrigine as $reference) {
             $echeance = $this->owned($etablissement, $reference);
-            if ($echeance === null || !\in_array($echeance->getStatut(), [StatutEcheanceSepa::Transmise, StatutEcheanceSepa::AVenir], true)) {
+            if ($echeance === null || !\in_array($echeance->getStatut(), [StatutEcheanceSepa::Transmise], true)) {
                 continue;
             }
             $echeance->setRemise($remise);

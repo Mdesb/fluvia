@@ -221,7 +221,7 @@ final class ParcoursSouscriptionCollecteTest extends SportApiTestCase
 
     private function echeancesDues(EntityManagerInterface $em, Etablissement $etablissement, \DateTimeImmutable $dateExecution): int
     {
-        return \count($em->getRepository(EcheanceSepa::class)->createQueryBuilder('e')
+        return \count($this->sansLigneOuverte($em, $em->getRepository(EcheanceSepa::class)->createQueryBuilder('e')
             ->join('e.abonnement', 'a')
             ->andWhere('IDENTITY(a.etablissement) = :etab')
             ->andWhere('e.statut = :av')
@@ -229,7 +229,27 @@ final class ParcoursSouscriptionCollecteTest extends SportApiTestCase
             ->setParameter('etab', $etablissement->getId(), 'uuid')
             ->setParameter('av', StatutEcheanceSepa::AVenir->value)
             ->setParameter('date', $dateExecution, 'date_immutable')
-            ->getQuery()->getResult());
+            ->getQuery()->getResult()));
+    }
+
+    /**
+     * Étape 5 : une échéance déjà portée par une ligne de remise ouverte reste `a_venir` (rien n'est
+     * transmis à la génération) mais n'est plus due pour la remise suivante (garde P2).
+     *
+     * @param list<EcheanceSepa> $echeances
+     *
+     * @return list<EcheanceSepa>
+     */
+    private function sansLigneOuverte(EntityManagerInterface $em, array $echeances): array
+    {
+        $prises = array_column($em->createQueryBuilder()
+            ->select('l.referenceOrigine AS ref')
+            ->from(\App\Sepa\Entity\LigneRemiseSepa::class, 'l')
+            ->where('l.statut <> :annulee')
+            ->setParameter('annulee', \App\Sepa\Enum\SepaLineStatus::Annulee->value)
+            ->getQuery()->getScalarResult(), 'ref');
+
+        return array_values(array_filter($echeances, static fn (EcheanceSepa $e): bool => !\in_array((string) $e->getId(), $prises, true)));
     }
 
     /**
@@ -247,6 +267,7 @@ final class ParcoursSouscriptionCollecteTest extends SportApiTestCase
             ->setParameter('av', StatutEcheanceSepa::AVenir->value)
             ->setParameter('date', $dateExecution, 'date_immutable')
             ->getQuery()->getResult();
+        $echeances = $this->sansLigneOuverte($em, $echeances);
 
         foreach ($echeances as $echeance) {
             $mandat = $echeance->getAbonnement()?->getMandatSepa();

@@ -40,18 +40,23 @@ use App\Tests\Sepa\SepaApiTestCase;
  * designee. Un test de non-regression qu'on n'a pas vu echouer ne prouve pas qu'il regarde au bon
  * endroit — celui-ci a ete vu rouge avant d'etre cru vert.
  */
+/**
+ * ADAPTE A L'ETAPE 5 (plan sepa-raccordement-bancaire) : la generation ne transmet plus, la remise de
+ * demonstration sort donc `generee` (et non `transmise`). Les deux assertions de fond sont inchangees :
+ * ni la preparation ni la transmission ne touchent le compteur ; tout part en FRST.
+ */
 final class CompteurCollectesTest extends SepaApiTestCase
 {
     public function testUneRemiseTransmiseNIncrementePasLeCompteurDeCollectes(): void
     {
-        // ── TEMOIN : LA REMISE A BIEN ETE GENEREE ET TRANSMISE ──────────────────────────────────
+        // ── TEMOIN : LA REMISE A BIEN ETE GENEREE ──────────────────────────────────
         //
         // Sans lui, un compteur a zero se lirait comme une preuve alors qu'il signifierait
         // simplement que rien ne s'est passe. C'est la forme du faux vert la plus courante :
         // l'absence d'effet mesuree sur une absence de cause.
-        $remise = $this->entite(RemiseSepa::class, ['statut' => 'transmise']);
-        self::assertInstanceOf(RemiseSepa::class, $remise, 'temoin : les fixtures doivent avoir transmis une remise');
-        self::assertNotNull($remise->getReferenceTransmission(), 'temoin : la transmission a bien eu lieu');
+        $remise = $this->entite(RemiseSepa::class, ['statut' => 'generee']);
+        self::assertInstanceOf(RemiseSepa::class, $remise, 'temoin : les fixtures doivent avoir prepare une remise');
+        self::assertNull($remise->getReferenceTransmission(), 'temoin : preparee, jamais transmise');
 
         /** @var MandatSepa $mandat */
         $mandat = $this->entite(MandatSepa::class, ['rum' => 'RUM-DEMO-REGIE-0001']);
@@ -79,7 +84,7 @@ final class CompteurCollectesTest extends SepaApiTestCase
      */
     public function testToutesLesRemisesPartentEnFrstTantQuAucuneCollecteNEstConfirmee(): void
     {
-        $remise = $this->entite(RemiseSepa::class, ['statut' => 'transmise']);
+        $remise = $this->entite(RemiseSepa::class, ['statut' => 'generee']);
         self::assertInstanceOf(RemiseSepa::class, $remise);
 
         self::assertSame(

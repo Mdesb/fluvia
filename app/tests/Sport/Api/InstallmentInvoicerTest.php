@@ -58,8 +58,8 @@ final class InstallmentInvoicerTest extends SportApiTestCase
      * ⚠ LE TROU QUE CE TÉMOIN FERME. La facture d'échéance naît « en attente de paiement » (créance
      * 411 débitée au journal FAC). Jusqu'ici, un prélèvement réussi ne produisait NI règlement NI
      * écriture d'encaissement : la créance restait débitrice alors que l'argent était rentré. On
-     * simule ici la collecte par l'événement que `GenerationRemiseHandler` émet en vrai après une
-     * remise transmise, et on prouve que la facture passe à `Payee`, solde nul, avec un règlement
+     * simule ici la collecte par l'événement émis en vrai à la CONFIRMATION de l'encaissement (étape 7 ;
+     * `GenerationRemiseHandler` ne l'émet plus depuis l'étape 5), et on prouve que la facture passe à `Payee`, solde nul, avec un règlement
      * portant son écriture d'encaissement (journal ENC).
      */
     public function testUneEcheanceCollecteeSoldeSaFactureEtEcritLEncaissement(): void
@@ -72,7 +72,7 @@ final class InstallmentInvoicerTest extends SportApiTestCase
         self::assertNotNull($factureId);
         self::assertSame(StatutFacture::EnAttentePaiement, $em->getRepository(Facture::class)->find($factureId)?->getStatut());
 
-        // La collecte réussit : on émet l'événement (mêmes arguments que le handler réel).
+        // La collecte réussit : on émet l'événement (mêmes arguments que l'émetteur réel).
         /** @var EventDispatcherInterface $dispatcher */
         $dispatcher = static::getContainer()->get(EventDispatcherInterface::class);
         $dispatcher->dispatch(new EcheancesCollecteesEvent([$echeance->referenceOrigine], 'SIMULATION-TEST'));

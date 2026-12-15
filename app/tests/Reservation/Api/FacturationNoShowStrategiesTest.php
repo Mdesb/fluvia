@@ -206,6 +206,72 @@ final class FacturationNoShowStrategiesTest extends ReservationApiTestCase
         self::assertSame('facturee', $facturation->getStatut()->value);
     }
 
+    /**
+     * Étape 5, P2 par verticale (no-show) : la génération ne « facture » pas le no-show ; une 2e génération
+     * ne le reprend pas ; une ligne rejetée ne le libère pas (il reste `a_facturer`, seule la ligne
+     * empêche la re-présentation) ; une remise annulée le libère.
+     */
+    public function testLaGenerationNeFacturePasLeNoShowEtNeLeReprendPasTantQueLaLigneEstOuverte(): void
+    {
+        [$client, $entete] = $this->adminSurA();
+        $client->disableReboot();
+        $idFacturation = $this->creerFacturationNoShow($client, $entete, ModeFacturationNoShow::PrelevementDiffere);
+        $client->request('POST', '/api/reservation/facturations-no-show/' . $idFacturation . '/emettre-vente', $entete + ['json' => []]);
+        self::assertResponseIsSuccessful();
+
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $facturation = $em->getRepository(FacturationNoShow::class)->find($idFacturation);
+        $etab = $facturation->getReservation()->getEtablissement();
+        $source = static::getContainer()->get(ReservationEcheanceSepaSource::class);
+        $date = new \DateTimeImmutable('today');
+
+        // Préavis réglementaire licite (même forme que `RemiseSepaRecablageTest`) : sans lui l'échéance est écartée.
+        $due = $source->echeancesDues($etab, $date)[0] ?? null;
+        self::assertNotNull($due);
+        $mandat = $em->getRepository(\App\Sepa\Entity\MandatSepa::class)->find($due->mandatId);
+        $em->persist((new \App\Sepa\Entity\DebitPreNotification())
+            ->setMandate($mandat)
+            ->setOriginReference($idFacturation)
+            ->setAmountCents($due->montantCentimes)
+            ->setAnnouncedDueDate($date)
+            ->setSentAt($date->modify('-20 days'))
+            ->setReason(\App\Sepa\Enum\PreNotificationReason::Schedule)
+            ->setOutcome(\App\Platform\Notification\NotificationOutcome::Envoyee));
+        $em->flush();
+
+        /** @var \App\Sepa\Service\GenerationRemiseHandler $handler */
+        $handler = static::getContainer()->get(\App\Sepa\Service\GenerationRemiseHandler::class);
+        $remise = $handler->generer($etab, $date, $source);
+        self::assertSame(\App\Sepa\Enum\StatutRemiseSepa::Generee, $remise->getStatut());
+        self::assertSame(1, $remise->getNbTxs(), 'témoin : le no-show est porté par la remise');
+        $em->refresh($facturation);
+        self::assertSame('a_facturer', $facturation->getStatut()->value, 'la génération ne facture rien');
+
+        $reprise = static function () use ($handler, $etab, $date, $source): bool {
+            try {
+                $handler->generer($etab, $date, $source);
+            } catch (\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException) {
+                return false;
+            }
+
+            return true;
+        };
+        self::assertFalse($reprise(), 'ligne preparee : pas reprise');
+        foreach ($remise->getLignes() as $ligne) {
+            $ligne->setStatut(\App\Sepa\Enum\SepaLineStatus::Rejetee);
+        }
+        $em->flush();
+        self::assertFalse($reprise(), 'ligne rejetee : toujours a_facturer mais pas re-présentée');
+
+        foreach ($remise->getLignes() as $ligne) {
+            $ligne->setStatut(\App\Sepa\Enum\SepaLineStatus::Annulee);
+        }
+        $remise->setStatut(\App\Sepa\Enum\StatutRemiseSepa::Annulee);
+        $em->flush();
+        self::assertTrue($reprise(), 'une remise annulée libère le no-show');
+    }
+
     public function testCa12ExonerationTraceeSansEncaissement(): void
     {
         [$client, $entete] = $this->adminSurA();

@@ -58,6 +58,11 @@ final class RemiseMandatRevoqueTest extends SepaApiTestCase
         // ci-dessous possible.
         $source = $this->sourceDUneEcheance($mandat);
 
+        // ÉTAPE 5 (garde P2) : la référence `demo-regie-1` est déjà portée par la ligne de la remise de
+        // démonstration des fixtures, donc plus re-proposée. On libère cette ligne (remise annulée) pour que
+        // ce test continue de mesurer le statut du mandat et pas la garde P2, qui a ses propres tests.
+        $this->libererLesLignes($em);
+
         // ─── Moitié 1 : LE TÉMOIN POSITIF. Sans elle, ce test ne mesurerait rien. ───────────────
         self::assertSame(
             StatutMandatSepa::Actif,
@@ -80,6 +85,8 @@ final class RemiseMandatRevoqueTest extends SepaApiTestCase
         );
 
         // ─── Moitié 2 : on ne change QUE le statut. ────────────────────────────────────────────
+        // (et on libère la ligne de la remise du témoin, pour la même raison que plus haut)
+        $this->libererLesLignes($em);
         $mandat->setStatut(StatutMandatSepa::Revoque);
         $em->flush();
 
@@ -109,6 +116,18 @@ final class RemiseMandatRevoqueTest extends SepaApiTestCase
                 'Le message affirme encore que le préavis est la seule cause d’exclusion. Il ne l’est plus.',
             );
         }
+    }
+
+    /** Annule toutes les remises et leurs lignes : les références qu'elles portaient redeviennent proposables. */
+    private function libererLesLignes(EntityManagerInterface $em): void
+    {
+        foreach ($em->getRepository(RemiseSepa::class)->findAll() as $remise) {
+            foreach ($remise->getLignes() as $ligne) {
+                $ligne->setStatut(\App\Sepa\Enum\SepaLineStatus::Annulee);
+            }
+            $remise->setStatut(\App\Sepa\Enum\StatutRemiseSepa::Annulee);
+        }
+        $em->flush();
     }
 
     private function sourceDUneEcheance(MandatSepa $mandat): EcheanceSepaSource

@@ -72,7 +72,8 @@ final class EcheanceSepaSourceCycleTest extends SportApiTestCase
 
         $autre = $this->autreEcheance($em, $echeance);
         $source->marquerCollectees($etab, $remise, [(string) $autre->getId()]);
-        self::assertSame(StatutEcheanceSepa::Prelevee, $autre->getStatut(), 'AVenir accepté jusqu\'à l\'étape 5');
+        // Étape 5 : la génération n'appelle plus `marquerCollectees`, `AVenir` n'est plus un état confirmable.
+        self::assertSame(StatutEcheanceSepa::AVenir, $autre->getStatut(), 'une échéance jamais transmise ne se confirme pas');
     }
 
     /** Un statut hors cycle ne bouge pas et ne rend aucun redevable. */
@@ -162,7 +163,7 @@ final class EcheanceSepaSourceCycleTest extends SportApiTestCase
         }
 
         // Une référence Sport (UUID) et une référence CardFallback (non UUID) : aucune exception, la Sport est traitée.
-        $echeance->setStatut(StatutEcheanceSepa::AVenir);
+        $echeance->setStatut(StatutEcheanceSepa::Transmise);
         (new CompositeEcheanceSepaSource([$sport, new \App\Sepa\Source\CardFallbackDebtSource($em)]))
             ->marquerCollectees($etab, $remise, [$id, 'paiement-refuse-1']);
         self::assertSame(StatutEcheanceSepa::Prelevee, $echeance->getStatut());

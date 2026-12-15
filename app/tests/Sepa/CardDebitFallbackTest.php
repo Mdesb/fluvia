@@ -12,7 +12,10 @@ use App\Sepa\Entity\ConfigCreancierSepa;
 use App\Sepa\Entity\DebitPreNotification;
 use App\Sepa\Entity\MandatSepa;
 use App\Sepa\Enum\PreNotificationReason;
+use App\Sepa\Enum\SepaLineStatus;
 use App\Sepa\Enum\StatutMandatSepa;
+use App\Sepa\Enum\StatutRemiseSepa;
+use App\Sepa\Service\GenerationRemiseHandler;
 use App\Sepa\Exception\CardFallbackRefusedException;
 use App\Sepa\Exception\PreNotificationRefusedException;
 use App\Sepa\Service\CardDebitFallback;
@@ -172,6 +175,53 @@ final class CardDebitFallbackTest extends SepaApiTestCase
 
         $source->marquerCollectees($etab, $remise, ['paiement-refuse-1']);
         self::assertNotNull($dette->getCollectedAt(), 'posé à la confirmation');
+    }
+
+    /**
+     * Étape 5, P2 par verticale (repli carte) : la génération prépare sans collecter ; une 2e génération
+     * ne reprend pas la dette ; une ligne rejetée ne la libère pas ; une remise annulée la libère.
+     */
+    public function testLaGenerationNeCollectePasLaDetteEtNeLaReprendPasTantQueLaLigneEstOuverte(): void
+    {
+        [$bascule, , , $mandat] = $this->montage();
+        $em = $this->em();
+        $dette = $bascule->basculer($mandat, 'paiement-refuse-1', 4990, null, new \DateTimeImmutable('2026-09-01 10:00:00'));
+        $etab = $mandat->getEtablissement();
+        self::assertNotNull($etab);
+        $source = new CardFallbackDebtSource($em);
+        /** @var GenerationRemiseHandler $handler */
+        $handler = static::getContainer()->get(GenerationRemiseHandler::class);
+
+        $remise = $handler->generer($etab, $dette->getDueDate(), $source);
+        self::assertSame(StatutRemiseSepa::Generee, $remise->getStatut());
+        self::assertSame(1, $remise->getNbTxs(), 'témoin : la dette est portée par la remise');
+        self::assertNull($dette->getCollectedAt(), 'la génération ne collecte rien');
+
+        $this->assertDetteNonReprise($handler, $etab, $dette->getDueDate(), $source, 'ligne preparee');
+        foreach ($remise->getLignes() as $ligne) {
+            $ligne->setStatut(SepaLineStatus::Rejetee);
+        }
+        $em->flush();
+        $this->assertDetteNonReprise($handler, $etab, $dette->getDueDate(), $source, 'ligne rejetee : pas de re-présentation');
+
+        foreach ($remise->getLignes() as $ligne) {
+            $ligne->setStatut(SepaLineStatus::Annulee);
+        }
+        $remise->setStatut(StatutRemiseSepa::Annulee);
+        $em->flush();
+        self::assertSame(1, $handler->generer($etab, $dette->getDueDate(), $source)->getNbTxs(), 'une remise annulée libère la dette');
+    }
+
+    private function assertDetteNonReprise(GenerationRemiseHandler $handler, \App\Organisation\Entity\Etablissement $etab, \DateTimeImmutable $date, CardFallbackDebtSource $source, string $contexte): void
+    {
+        try {
+            $handler->generer($etab, $date, $source);
+        } catch (\Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException) {
+            self::addToAssertionCount(1);
+
+            return;
+        }
+        self::fail('La dette a été reprise : ' . $contexte);
     }
 
     /**
