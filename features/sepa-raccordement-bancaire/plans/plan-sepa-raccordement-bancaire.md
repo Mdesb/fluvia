@@ -145,3 +145,10 @@ Lu : `docs/references/README.md` — présentes : doctrine dbal/orm/migrations, 
 - **Ne pas déployer les étapes 1 à 4 avant l'étape 5** (la génération appelle encore `marquerCollectees` sur des échéances `a_venir`).
 - **UNVERIFIED pour l'étape 14** : `collection_day` (1-28) ne tient pas compte des jours ouvrés TARGET2 ; une date de prélèvement tombant un jour non ouvré doit être décalée (règle à fixer sur la fiche ISO 20022 / guide EPC, sinon rejet bancaire).
 - **Étape 16** : la ligne `sepa_connector_config` n'a pas de chemin de création au lot 1 (pas de `Post`) ; l'étape 16 apporte la création (ou un upsert) et l'audit `sepa.connecteur_modifie` — G-3 n'est atteignable qu'à ce moment-là.
+
+## 8. Ajouts après la revue de l'étape 5 (15/12/2026)
+
+- **Revérification avant envoi (décision de Maxime, 15/12/2026, étape 6).** Une remise est préparée plusieurs jours avant son dépôt ; entre-temps l'adhérent peut résilier, se mettre en pause, obtenir une réduction, ou l'exploitant annuler une échéance (`CancelScheduledDebitProcessor`, `ScheduledDebitReductionHandler`, `DemanderPauseHandler`, `DemanderResiliationHandler`). Ces gestes restent libres. À « Valider » et à « J'ai déposé le fichier », Fluvia revérifie chaque ligne contre son échéance (toujours due, même montant, mandat actif ; pour Réservation et CardFallback, la dette toujours ouverte au même montant) ; si une ligne a changé, refus (409) avec la liste des lignes concernées, l'exploitant annule et régénère. Tests par geste et par verticale.
+- **Étape 6** : `AnnulerRemiseHandler` passe toutes les lignes à `annulee` (sinon leurs échéances restent bloquées par P2) ; `sequenceCourante` du mandat posée au dépôt, plus à la préparation ; reprendre le sens d'origine de `CompteurCollectesTest` (le dépôt n'incrémente pas le compteur) avec un vrai `declarer-depot` ; une remise générée avec une date limite déjà passée est acceptée ou refusée explicitement.
+- **Ne pas déployer l'étape 5 sans l'étape 6** : sans annulation, une remise `generee` bloque ses échéances sans moyen de les libérer.
+
