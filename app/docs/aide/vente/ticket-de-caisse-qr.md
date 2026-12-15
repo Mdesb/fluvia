@@ -22,7 +22,8 @@ douchette). Un QR code :
 
 - n'est valable qu'une seule fois par droit de passage accordé (les règles d'anti-passback
   s'appliquent selon le paramétrage de l'établissement) ;
-- reste lisible même hors connexion sur les bornes en **mode dégradé** (cf. article dédié) ;
+- peut se contrôler hors connexion sur l'écran **Composter** (cf. article « Contrôler les billets
+  pendant une coupure réseau »). Les bornes ITBOX ne sont pas encore pilotées par Fluvia ;
 - peut être régénéré en cas de perte, sans dupliquer le droit d'accès sous-jacent.
 
 ## Facture et NF525
