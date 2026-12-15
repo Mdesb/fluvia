@@ -1,13 +1,13 @@
 # Suivi d'implémentation — sepa-raccordement-bancaire
 
-**État :** spec <!-- discovery → spec → plan → build → review → done -->
+**État :** plan <!-- discovery → spec → plan → build → review → done -->
 **Branche :** feature/sepa-raccordement-bancaire
 **Spec :** features/sepa-raccordement-bancaire/specs/spec-sepa-raccordement-bancaire.md
 **Plan :** features/sepa-raccordement-bancaire/plans/plan-sepa-raccordement-bancaire.md
 
 ## Checkpoints
 
-- [ ] **CP-1** — spec validée par l'humain (date + qui)
+- [x] **CP-1** — spec validée par l'humain (15/12/2026, Maxime) ; U-1/U-2 avant le plan du lot 2, U-3 par l'architecte avant le plan du lot 1
 - [ ] **CP-2** — plan validé par l'humain (date + qui)
 - [ ] **CP-3** — revue avant merge (date + qui)
 

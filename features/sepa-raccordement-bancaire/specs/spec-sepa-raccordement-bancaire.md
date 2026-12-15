@@ -1,6 +1,6 @@
 # Spec — sepa-raccordement-bancaire
 
-**Statut :** en revue <!-- brouillon → en revue → validée (CP-1) -->
+**Statut :** validée (CP-1, Maxime, 15/12/2026) — U-1 et U-2 (Stripe) à lever avant le plan du lot 2 ; U-3 (NF525 et extourne) tranché par l'architecte avant le plan du lot 1
 **Auteur :** Claude Code, sur les arbitrages de Maxime (découverte du 14/12/2026, Q1 à Q9 au journal `impl/impl-all.md`)
 **Date :** 2026-12-14
 **Issue :** #387 — **PR :** #395
