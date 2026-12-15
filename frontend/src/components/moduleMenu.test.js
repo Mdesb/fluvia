@@ -119,3 +119,21 @@ test('un sous-onglet ou un appel de module ne dépend que de son module', () => 
   // Serveur muet : rien n'est caché, rien n'est coupé (la garde serveur reste le contrôle).
   assert.equal(isModuleActive('musee', undefined), true)
 })
+
+// #364 — `#imports` atteint par l'adresse, module éteint, affichait un « Not Found » brut : le menu
+// cachait l'entrée, mais App.jsx rendait l'écran quand même. Chaque écran d'un module masqué doit
+// être rendu DANS le bloc `!moduleEteint`, derrière le panneau « module non activé ».
+test('un écran de module éteint atteint par son adresse ne se rend pas', () => {
+  const app = readFileSync(join(FRONT, 'src/App.jsx'), 'utf8')
+  assert.match(app, /const moduleEteint = !moduleAllowsEntry\(onglet, me\?\.modulesActifs\)/)
+  const start = app.indexOf('{!moduleEteint && (')
+  const end = app.indexOf('</Suspense>', start)
+  assert.ok(start > 0 && end > start, 'témoin : le bloc gardé doit exister')
+  assert.ok(app.indexOf('{moduleEteint && (') > 0, 'le panneau « module non activé » doit exister')
+  for (const entry of Object.keys(MODULE_OF_MENU_ENTRY)) {
+    const at = app.indexOf(`onglet === '${entry}'`)
+    assert.ok(at > start && at < end, `l'écran « ${entry} » doit être rendu dans le bloc gardé`)
+  }
+  assert.equal(moduleAllowsEntry('imports', ['crm']), false)
+  assert.equal(moduleAllowsEntry('imports', ['import']), true)
+})
