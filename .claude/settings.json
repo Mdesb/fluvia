@@ -85,7 +85,11 @@
       "WebFetch(domain:symfony.com)",
       "WebFetch(domain:www.php.net)",
       "WebFetch(domain:getcomposer.org)",
-      "WebFetch(domain:developer.mozilla.org)"
+      "WebFetch(domain:developer.mozilla.org)",
+      "WebFetch(domain:www.europeanpaymentscouncil.eu)",
+      "WebFetch(domain:europeanpaymentscouncil.eu)",
+      "WebFetch(domain:www.cfonb.org)",
+      "WebFetch(domain:cfonb.org)"
     ]
   }
 }
