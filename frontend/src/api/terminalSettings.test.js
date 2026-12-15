@@ -1,6 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { CONNECTEURS_TPE, avecTerminal } from './terminalSettings.js'
+import { CONNECTEURS_TPE, avecTerminal, messageTerminal, sansPrefixeTerminal } from './terminalSettings.js'
+
+test('le message du terminal ne commence plus par le nom technique du champ', () => {
+  assert.equal(
+    messageTerminal('tpe: Le connecteur « stripe » n’est pas encore disponible : choisissez « externe ».'),
+    'Le connecteur « stripe » n’est pas encore disponible : choisissez « externe ».',
+  )
+  assert.equal(messageTerminal('libelle: trop court'), 'libelle: trop court')
+  assert.equal(messageTerminal('Pas de préfixe'), 'Pas de préfixe')
+})
+
+test('sansPrefixeTerminal rejoue la même erreur, message nettoyé', () => {
+  const e = Object.assign(new Error('tpe: « tiroir » vaut vrai ou faux.'), { status: 422 })
+  assert.throws(() => sansPrefixeTerminal(e), (x) => x === e && x.message === '« tiroir » vaut vrai ou faux.' && x.status === 422)
+})
 
 test('les trois champs se replient en { connecteur, marque, ref }, et ne partent pas seuls', () => {
   const corps = avecTerminal({ libelle: 'Accueil', tpe: 'externe', tpeMarque: ' Ingenico ', tpeRef: 'TPE-1' })

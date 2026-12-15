@@ -49,7 +49,7 @@ final class KioskDeviceAccess
             throw new TooManyRequestsHttpException($limit->getRetryAfter()->getTimestamp() - time(), 'Trop d\'essais d\'appairage depuis cette adresse. Réessayez dans quelques minutes.');
         }
 
-        $refused = new UnprocessableEntityHttpException('Code d\'appairage inconnu ou expiré : demandez-en un nouveau dans Paramètres › Bornes.');
+        $refused = new UnprocessableEntityHttpException('Code d\'appairage inconnu ou expiré : demandez-en un nouveau dans Paramètres › Caisse › Bornes.');
         if ($this->secrets->normalizePairingCode($typedCode) === '') {
             throw $refused;
         }

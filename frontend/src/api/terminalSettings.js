@@ -38,3 +38,19 @@ export function avecTerminal({ tpe, tpeMarque, tpeRef, tpeClePont, tpePont, tpeT
   }
   return { ...corps, tpe: reglage }
 }
+
+// UN REFUS DU SERVEUR NE DOIT PAS COMMENCER PAR LE NOM D'UN CHAMP (#366).
+//
+// API Platform préfixe chaque violation du chemin de la propriété (« tpe: Le connecteur… »). Le
+// message du serveur est déjà une phrase écrite pour qui règle le point de vente ; seul « tpe: »,
+// nom technique de la colonne, n'a pas de sens pour lui. On l'ôte ici, là où l'erreur du terminal
+// s'affiche, plutôt que de toucher au préfixe que d'autres écrans lisent.
+export function messageTerminal(message) {
+  return String(message ?? '').replace(/^tpe:\s*/gim, '')
+}
+
+/** À brancher en `.catch` d'une écriture : rejoue la même erreur, message sans préfixe technique. */
+export function sansPrefixeTerminal(erreur) {
+  if (erreur && typeof erreur.message === 'string') erreur.message = messageTerminal(erreur.message)
+  throw erreur
+}
