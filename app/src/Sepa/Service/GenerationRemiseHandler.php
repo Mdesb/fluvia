@@ -14,7 +14,6 @@ use App\Sepa\Enum\StatutMandatSepa;
 use App\Sepa\Enum\StatutRemiseSepa;
 use App\Sepa\Enum\SepaLineStatus;
 use App\Sepa\Port\EcheanceSepaSource;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
@@ -47,6 +46,7 @@ final class GenerationRemiseHandler
         private readonly Pain008Generator $generator,
         private readonly DebitPreNotifier $preNotifier,
         private readonly ConnectorResolver $connectorResolver,
+        private readonly SepaEstablishmentLock $lock,
     ) {
     }
 
@@ -96,17 +96,17 @@ final class GenerationRemiseHandler
     /** Corps de la préparation, dans la transaction ouverte par `generer()` (verrou compris). */
     private function prepare(Etablissement $etablissement, \DateTimeImmutable $dateExecution, EcheanceSepaSource $source): RemiseSepa
     {
-        $config = $this->em->getRepository(ConfigCreancierSepa::class)->findOneBy(['etablissement' => $etablissement]);
+        // ⚠ VERROU PAR ÉTABLISSEMENT, PRIS EN PREMIER, AVANT TOUTE LECTURE (même motif que les gestes de remise,
+        // voir `SepaEstablishmentLock`) : deux `generer()` simultanés (double clic, deux onglets) liraient tous deux
+        // « aucune ligne ouverte » et créeraient deux remises avec les mêmes échéances (double prélèvement). Le verrou
+        // est un `SELECT … FOR UPDATE` natif posé AVANT la première lecture cohérente : sous REPEATABLE READ,
+        // lire d'abord la configuration par l'ORM aurait figé un instantané antérieur à l'attente, et `withoutOpenLines()`
+        // n'aurait pas vu les lignes que la génération concurrente vient de valider.
+        $configId = $this->lock->acquire($etablissement);
+        $config = $this->em->getRepository(ConfigCreancierSepa::class)->find($configId);
         if (!$config instanceof ConfigCreancierSepa) {
             throw new UnprocessableEntityHttpException('Aucune configuration créancier SEPA (« ConfigCreancierSepa ») pour cet établissement.');
         }
-
-        // ⚠ VERROU PAR ÉTABLISSEMENT, PRIS AVANT TOUTE LECTURE : deux `generer()` simultanés (double clic,
-        // deux onglets) liraient tous deux « aucune ligne ouverte » et créeraient deux remises avec les
-        // mêmes échéances (double prélèvement). `PESSIMISTIC_WRITE` sur la configuration créancier
-        // (`SELECT … FOR UPDATE`) sérialise les générations d'un même établissement ; le second appel
-        // attend, puis voit les lignes du premier (commit avant la libération du verrou).
-        $this->em->lock($config, LockMode::PESSIMISTIC_WRITE);
 
         // ⚠ P2 : UNE ÉCHÉANCE DÉJÀ PORTÉE PAR UNE LIGNE DE REMISE NON ANNULÉE N'EST JAMAIS RE-PROPOSÉE.
         //

@@ -10,6 +10,7 @@ use App\Reservation\Enum\ModeFacturationNoShow;
 use App\Reservation\Enum\StatutFacturationNoShow;
 use App\Crm\Recouvrement\ClientDebtorName;
 use App\Sepa\Dto\DebtorRef;
+use App\Sepa\Dto\DueState;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\MandatSepa;
@@ -54,7 +55,7 @@ final class ReservationEcheanceSepaSource implements EcheanceSepaSource
             if ($client === null) {
                 continue;
             }
-            $mandat = $this->em->getRepository(MandatSepa::class)->findOneBy(['client' => $client, 'statut' => StatutMandatSepa::Actif]);
+            $mandat = $this->em->getRepository(MandatSepa::class)->findOneBy(['client' => $client, 'etablissement' => $etablissement, 'statut' => StatutMandatSepa::Actif], ['dateSignature' => 'ASC', 'id' => 'ASC']);
             if ($mandat === null) {
                 continue;
             }
@@ -105,6 +106,32 @@ final class ReservationEcheanceSepaSource implements EcheanceSepaSource
         return $client === null
             ? RejectionResult::withoutDebtor()
             : RejectionResult::withDebtor(new DebtorRef(ClientDebtorName::TYPE, (string) $client->getId()));
+    }
+
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+    {
+        $states = [];
+        foreach (array_unique($referencesOrigine) as $reference) {
+            $facturation = $this->owned($etablissement, $reference);
+            if ($facturation === null) {
+                continue;
+            }
+            // Mêmes conditions que `echeancesDues()` : à facturer, en prélèvement différé, avec sa référence d'échéance.
+            $due = $facturation->getStatut() === StatutFacturationNoShow::AFacturer
+                && $facturation->getReferenceEcheanceSepa() !== null
+                && $facturation->getRegleAppliquee()?->getModeFacturation() === ModeFacturationNoShow::PrelevementDiffere;
+            $client = $facturation->getReservation()?->getOrganisateur()?->getClient();
+            $mandat = $client === null ? null : $this->em->getRepository(MandatSepa::class)->findOneBy(['client' => $client, 'etablissement' => $etablissement, 'statut' => StatutMandatSepa::Actif], ['dateSignature' => 'ASC', 'id' => 'ASC']);
+            $states[] = new DueState(
+                referenceOrigine: $reference,
+                mandatId: $mandat?->getId(),
+                montantCentimes: (int) round(((float) $facturation->getMontant()) * 100),
+                stillDue: $due,
+                reason: $due ? null : sprintf('no-show « %s » (exonéré, contesté, déjà facturé ou retiré du prélèvement différé)', $facturation->getStatut()->value),
+            );
+        }
+
+        return $states;
     }
 
     /** La facturation désignée, si elle est de cet établissement (via sa réservation). */

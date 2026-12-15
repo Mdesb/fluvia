@@ -215,6 +215,11 @@ final class GenerationGuardsTest extends SepaApiTestCase
             {
                 return RejectionResult::notMine();
             }
+
+            public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+            {
+                return [];
+            }
         };
     }
 }

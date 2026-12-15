@@ -12,7 +12,10 @@ use App\Organisation\Entity\Etablissement;
 use App\Securite\Entity\Utilisateur;
 use App\Sepa\Enum\SeqTpSepa;
 use App\Sepa\Enum\StatutRemiseSepa;
+use App\Sepa\State\CancelBatchProcessor;
+use App\Sepa\State\DeclareBatchDepositProcessor;
 use App\Sepa\State\GenererRemiseSepaProcessor;
+use App\Sepa\State\ApproveBatchProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -42,6 +45,30 @@ use Symfony\Component\Uid\Uuid;
             input: false,
             security: "is_granted('PERM', 'sepa.generer_remise') or is_granted('PERM', 'compta.gerer')",
             processor: GenererRemiseSepaProcessor::class,
+        ),
+        // « Valider l'envoi » (revérifie les lignes, 409 si l'une a changé). Remise cherchée par ID : le contrôle de périmètre est dans le processeur.
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/valider',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.valider_remise')",
+            processor: ApproveBatchProcessor::class,
+        ),
+        // Annule la remise et toutes ses lignes (libère les échéances).
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/annuler',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.valider_remise')",
+            processor: CancelBatchProcessor::class,
+        ),
+        // « J'ai déposé le fichier » (connecteur fichiers).
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/declarer-depot',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.valider_remise')",
+            processor: DeclareBatchDepositProcessor::class,
         ),
     ],
     normalizationContext: ['groups' => ['remise_sepa:read']],
@@ -158,6 +185,22 @@ class RemiseSepa
     #[ORM\Column(name: 'motif_exclusion', length: 255, nullable: true)]
     #[Groups(['remise_sepa:read'])]
     private ?string $motifExclusion = null;
+
+    /** Non persisté : avertissement du dernier geste (ex. date limite de dépôt dépassée). */
+    #[Groups(['remise_sepa:read'])]
+    private ?string $avertissement = null;
+
+    public function getAvertissement(): ?string
+    {
+        return $this->avertissement;
+    }
+
+    public function setAvertissement(?string $avertissement): self
+    {
+        $this->avertissement = $avertissement;
+
+        return $this;
+    }
 
     public function getId(): Uuid
     {

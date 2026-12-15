@@ -164,6 +164,11 @@ final class RemiseMandatRevoqueTest extends SepaApiTestCase
             {
                 return RejectionResult::notMine();
             }
+
+            public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+            {
+                return [];
+            }
         };
     }
 }

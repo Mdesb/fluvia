@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Sepa\Port;
 
 use App\Organisation\Entity\Etablissement;
+use App\Sepa\Dto\DueState;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\RemiseSepa;
@@ -52,4 +53,17 @@ interface EcheanceSepaSource
      * ligne de remise (voie de rejet unique, étape 10 du plan), pas par ces sources.
      */
     public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult;
+
+    /**
+     * État courant des échéances désignées, bornées à `$etablissement`, pour la date de prélèvement
+     * `$collectionDate` de la remise. LECTURE SEULE. Une référence que la source ne reconnaît pas pour cet
+     * établissement n'apparaît pas dans le résultat ; une même référence peut y figurer plusieurs fois
+     * (deux mandats d'un même établissement qui la partagent). Sert à la revérification avant envoi
+     * (plan §8) : l'appelant compare montant, mandat et `stillDue` à sa ligne.
+     *
+     * @param list<string> $referencesOrigine
+     *
+     * @return list<DueState>
+     */
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array;
 }

@@ -151,6 +151,11 @@ final class EcheanceSepaSourceCycleTest extends SportApiTestCase
             {
                 return RejectionResult::notMine();
             }
+
+            public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+            {
+                return [];
+            }
         };
         $sport = new SportEcheanceSepaSource($em);
 

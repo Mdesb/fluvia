@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Sepa\Service;
 
 use App\Organisation\Entity\Etablissement;
+use App\Sepa\Dto\DueState;
 use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\RemiseSepa;
 use App\Sepa\Port\EcheanceSepaSource;
@@ -59,5 +60,15 @@ final class CompositeEcheanceSepaSource implements EcheanceSepaSource
         }
 
         return RejectionResult::notMine();
+    }
+
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+    {
+        $states = [];
+        foreach ($this->sources as $source) {
+            $states = [...$states, ...$source->currentState($etablissement, $collectionDate, $referencesOrigine)];
+        }
+
+        return $states;
     }
 }

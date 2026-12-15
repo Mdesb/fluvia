@@ -7,6 +7,7 @@ namespace App\Membership\Sepa;
 use App\Organisation\Entity\Etablissement;
 use App\Membership\Recouvrement\AbonnementFitnessRedevablePort;
 use App\Sepa\Dto\DebtorRef;
+use App\Sepa\Dto\DueState;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\RemiseSepa as SepaRemiseSepa;
@@ -194,6 +195,31 @@ final class SportEcheanceSepaSource implements EcheanceSepaSource
 
         // `owned()` garantit un abonnement : sans lui, l'établissement n'est pas vérifiable.
         return RejectionResult::withDebtor(new DebtorRef(AbonnementFitnessRedevablePort::TYPE, (string) $echeance->getAbonnement()?->getId()));
+    }
+
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+    {
+        $states = [];
+        foreach (array_unique($referencesOrigine) as $reference) {
+            $echeance = $this->owned($etablissement, $reference);
+            if ($echeance === null) {
+                continue;
+            }
+            // Mêmes conditions que `echeancesDues()` : « à venir » et programmée au plus tard à la date de prélèvement.
+            $statut = $echeance->getStatut();
+            $due = $statut === StatutEcheanceSepa::AVenir && $echeance->getDateProgrammee() <= $collectionDate;
+            $states[] = new DueState(
+                referenceOrigine: $reference,
+                mandatId: $echeance->getAbonnement()?->getMandatSepa()?->getId(),
+                montantCentimes: $echeance->getMontantCentimes(),
+                stillDue: $due,
+                reason: $due ? null : ($statut !== StatutEcheanceSepa::AVenir
+                    ? sprintf('échéance « %s » (annulée, gelée par une pause, ou déjà traitée)', $statut->value)
+                    : 'échéance reportée après la date de prélèvement'),
+            );
+        }
+
+        return $states;
     }
 
     /**

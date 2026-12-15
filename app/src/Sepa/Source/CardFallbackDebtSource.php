@@ -7,6 +7,7 @@ namespace App\Sepa\Source;
 use App\Organisation\Entity\Etablissement;
 use App\Crm\Recouvrement\ClientDebtorName;
 use App\Sepa\Dto\DebtorRef;
+use App\Sepa\Dto\DueState;
 use App\Sepa\Dto\EcheanceSepaDue;
 use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\CardFallbackDebt;
@@ -148,5 +149,37 @@ final class CardFallbackDebtSource implements EcheanceSepaSource
         return $client === null
             ? RejectionResult::withoutDebtor()
             : RejectionResult::withDebtor(new DebtorRef(ClientDebtorName::TYPE, (string) $client->getId()));
+    }
+
+    /** Une entrée par dette (deux mandats d'un même établissement peuvent partager une `originReference`). */
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+    {
+        if ([] === $referencesOrigine) {
+            return [];
+        }
+
+        /** @var list<CardFallbackDebt> $dettes */
+        $dettes = $this->em->getRepository(CardFallbackDebt::class)->createQueryBuilder('d')
+            ->innerJoin('d.mandate', 'm')
+            ->andWhere('IDENTITY(m.etablissement) = :etablissement')
+            ->andWhere('d.originReference IN (:references)')
+            ->setParameter('etablissement', $etablissement->getId(), 'uuid')
+            ->setParameter('references', array_values(array_unique($referencesOrigine)))
+            ->getQuery()
+            ->getResult();
+
+        $states = [];
+        foreach ($dettes as $dette) {
+            $due = null === $dette->getCollectedAt();
+            $states[] = new DueState(
+                referenceOrigine: $dette->getOriginReference(),
+                mandatId: $dette->getMandate()?->getId(),
+                montantCentimes: $dette->getAmountCents(),
+                stillDue: $due,
+                reason: $due ? null : 'dette déjà réglée (collectée)',
+            );
+        }
+
+        return $states;
     }
 }

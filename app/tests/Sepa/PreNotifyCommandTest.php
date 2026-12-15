@@ -286,6 +286,11 @@ final class SourceEcheanceStub implements EcheanceSepaSource
     {
         return RejectionResult::notMine();
     }
+
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+    {
+        return [];
+    }
 }
 
 /** Un notifieur qui livre pour de bon, et retient ce qu'on lui a confie. */
