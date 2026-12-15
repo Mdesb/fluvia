@@ -8,6 +8,9 @@ use App\Finance\DataFixtures\FinanceFixtures;
 use App\Finance\SupplierInvoice\Entity\SupplierInvoice;
 use App\Finance\SupplierInvoice\Service\SupplierInvoiceBalanceCalculator;
 use App\Finance\Treasury\Service\PaymentScheduleCalculator;
+use App\Organisation\Entity\Etablissement;
+use App\Sepa\Entity\RemiseSepa;
+use App\Sepa\Enum\StatutRemiseSepa;
 use App\Tests\Finance\TreasuryApiTestCase;
 
 /**
@@ -56,5 +59,47 @@ final class PaymentScheduleProviderTest extends TreasuryApiTestCase
         self::assertNotNull($exitFacture, 'La facture fournisseur validée doit apparaître dans exits[].');
         self::assertSame($solde->soldeCentimes($entiteFacture), $exitFacture['amountCents']);
         self::assertSame('supplier_invoice', $exitFacture['source']);
+    }
+
+    /**
+     * Une remise ne compte au prévisionnel que tant que l'argent n'est pas encaissé. `confirmee`
+     * (dont une remise reprise de l'historique, déjà au grand livre), `annulee` et `echec_envoi` n'y
+     * entrent pas : sinon double comptage. `transmise`, `validee`, `generee` (et `brouillon`, transitoire, comme avant) y entrent.
+     */
+    public function testSeulesLesRemisesNonEncaisseesEntrentAuPrevisionnel(): void
+    {
+        $this->adminSurA();
+        $em = $this->em();
+        $etab = $em->getRepository(Etablissement::class)->findOneBy([]);
+        self::assertInstanceOf(Etablissement::class, $etab);
+
+        $attendues = [];
+        foreach (StatutRemiseSepa::cases() as $i => $statut) {
+            $remise = (new RemiseSepa())
+                ->setEtablissement($etab)
+                ->setMessageId('MSG-PREV-' . $i)
+                ->setDateCollecte(new \DateTimeImmutable('2026-09-15'))
+                ->setCtrlSumCentimes(1000 + $i)
+                ->setStatut($statut);
+            if (StatutRemiseSepa::Confirmee === $statut) {
+                $remise->setRepriseHistorique(true);
+            }
+            $em->persist($remise);
+            if (\in_array($statut, [StatutRemiseSepa::Brouillon, StatutRemiseSepa::Generee, StatutRemiseSepa::Validee, StatutRemiseSepa::Transmise], true)) {
+                $attendues[] = $remise->getId()->toRfc4122();
+            }
+        }
+        $em->flush();
+
+        $calculator = static::getContainer()->get(PaymentScheduleCalculator::class);
+        \assert($calculator instanceof PaymentScheduleCalculator);
+        $resultat = $calculator->echeancier([$etab->getId()->toBinary()], new \DateTimeImmutable('2026-09-01'), new \DateTimeImmutable('2026-09-30'));
+
+        $comptees = array_column(array_filter($resultat['entries'], static fn (array $e): bool => 'sepa_remise' === $e['source']), 'sourceId');
+        $attenduesTriees = $attendues;
+        sort($attenduesTriees);
+        sort($comptees);
+        self::assertSame($attenduesTriees, $comptees);
+        self::assertGreaterThanOrEqual(4, \count($comptees), 'Témoin positif : des remises sont bien comptées.');
     }
 }

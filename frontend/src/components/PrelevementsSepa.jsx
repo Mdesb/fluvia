@@ -621,7 +621,7 @@ function Remises({ remises, lignesParRemise, mandatsParId, lignesRejetees, peutG
                       )}
                     </td>
                     <td className="num">{euroCentimes(r.ctrlSumCentimes)}</td>
-                    <td><span className={`badge ${r.statut === 'transmise' ? 'good' : 'mut'}`}>{mot(r.statut)}</span></td>
+                    <td><span className={r.statut === 'confirmee' ? 'badge good' : r.statut === 'transmise' ? 'badge warn' : 'badge mut'}>{mot(r.statut)}</span></td>
                     <td className="num">
                       {r.statut !== 'brouillon' && (
                         <button

@@ -20,6 +20,8 @@ namespace App\Membership\Enum;
 enum StatutEcheanceSepa: string
 {
     case AVenir = 'a_venir';
+    /** Dans une remise déposée, en attente de la confirmation de l'encaissement. */
+    case Transmise = 'transmise';
     case Prelevee = 'prelevee';
     case Rejetee = 'rejetee';
     case Gelee = 'gelee';
