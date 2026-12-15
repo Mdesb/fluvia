@@ -1,6 +1,6 @@
 # Suivi d'implémentation — sepa-raccordement-bancaire
 
-**État :** plan <!-- discovery → spec → plan → build → review → done -->
+**État :** build <!-- discovery → spec → plan → build → review → done -->
 **Branche :** feature/sepa-raccordement-bancaire
 **Spec :** features/sepa-raccordement-bancaire/specs/spec-sepa-raccordement-bancaire.md
 **Plan :** features/sepa-raccordement-bancaire/plans/plan-sepa-raccordement-bancaire.md
@@ -8,7 +8,7 @@
 ## Checkpoints
 
 - [x] **CP-1** — spec validée par l'humain (15/12/2026, Maxime) ; U-1/U-2 avant le plan du lot 2, U-3 par l'architecte avant le plan du lot 1
-- [ ] **CP-2** — plan validé par l'humain (date + qui)
+- [x] **CP-2** — porte automatique : plan du lot 1 du 15/12/2026 (19 étapes, 5 migrations), questions Q-A à Q-D tranchées par Maxime ; fiches à produire : ISO 20022 pain.002/camt.054 (conditionne les étapes 11-13) et une précision php-8.4 (DOMDocument sans entités ni réseau)
 - [ ] **CP-3** — revue avant merge (date + qui)
 
 ## Étapes (reprises du plan)
