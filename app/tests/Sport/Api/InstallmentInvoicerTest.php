@@ -75,7 +75,7 @@ final class InstallmentInvoicerTest extends SportApiTestCase
         // La collecte réussit : on émet l'événement (mêmes arguments que l'émetteur réel).
         /** @var EventDispatcherInterface $dispatcher */
         $dispatcher = static::getContainer()->get(EventDispatcherInterface::class);
-        $dispatcher->dispatch(new EcheancesCollecteesEvent([$echeance->referenceOrigine], 'SIMULATION-TEST'));
+        $dispatcher->dispatch(new EcheancesCollecteesEvent([$echeance->referenceOrigine], 'SIMULATION-TEST', $etab->getId()));
 
         $em->clear();
         $facture = $em->getRepository(Facture::class)->find($factureId);
@@ -89,7 +89,7 @@ final class InstallmentInvoicerTest extends SportApiTestCase
 
         // ⚠ IDEMPOTENCE : une collecte rejouée ne double NI le règlement NI l'écriture, et ne lève
         // pas (la facture n'est plus « en attente », on la saute avant d'appeler le handler).
-        $dispatcher->dispatch(new EcheancesCollecteesEvent([$echeance->referenceOrigine], 'SIMULATION-TEST'));
+        $dispatcher->dispatch(new EcheancesCollecteesEvent([$echeance->referenceOrigine], 'SIMULATION-TEST', $etab->getId()));
         self::assertCount(
             1,
             $em->getRepository(ReglementFacture::class)->findBy(['facture' => $factureId]),

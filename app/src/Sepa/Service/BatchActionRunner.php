@@ -31,7 +31,7 @@ final class BatchActionRunner
     ) {
     }
 
-    /** @param \Closure(RemiseSepa): bool $gesture rend vrai quand quelque chose a changé (sinon : rejeu idempotent, pas d'audit) */
+    /** @param \Closure(RemiseSepa): (bool|array<string, scalar>) $gesture rend vrai (ou un détail à verser à l'audit) quand quelque chose a changé ; faux : rejeu idempotent, pas d'audit */
     public function run(RemiseSepa $remise, string $auditAction, \Closure $gesture): RemiseSepa
     {
         $etablissement = $remise->getEtablissement();
@@ -45,8 +45,12 @@ final class BatchActionRunner
             $this->lock->acquire($etablissement);
             $this->reload($remise);
 
-            if ($gesture($remise)) {
-                $this->journal->enregistrer($auditAction, 'RemiseSepa', (string) $remise->getId(), $etablissement->getId());
+            $resultat = $gesture($remise);
+            if (false !== $resultat) {
+                $entree = $this->journal->enregistrer($auditAction, 'RemiseSepa', (string) $remise->getId(), $etablissement->getId());
+                if (\is_array($resultat)) {
+                    $entree->setValeurApres($resultat);
+                }
             }
             $this->em->flush();
             $connection->commit();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facturation\EventListener;
 
+use App\Audit\Service\JournalAudit;
 use App\Facturation\Entity\Facture;
 use App\Facturation\Entity\InstallmentInvoice;
 use App\Facturation\Enum\StatutFacture;
@@ -13,6 +14,7 @@ use App\Securite\Enum\StatutUtilisateur;
 use App\Sepa\Event\EcheancesCollecteesEvent;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Une échéance SEPA prélevée SOLDE sa facture — et l'argent entre au grand livre.
@@ -50,6 +52,7 @@ final class SettleInstallmentInvoiceOnCollecteListener
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly ReglementFactureHandler $reglements,
+        private readonly JournalAudit $journal,
     ) {
     }
 
@@ -68,19 +71,38 @@ final class SettleInstallmentInvoiceOnCollecteListener
                 continue;
             }
 
-            $facture = $this->em->getRepository(Facture::class)->find($invoiceId);
-            if (!$facture instanceof Facture) {
+            // ⚠ CLOISONNEMENT. La référence d'origine est globalement unique mais opaque : on ne solde que la facture
+            //    de l'établissement qui a confirmé la remise. Une autre est ignorée ET tracée (dans l'établissement de
+            //    la remise, sans exposer la pièce de l'autre).
+            if (!$reservation->getEtablissement()?->getId()->equals($event->etablissementId)) {
+                $this->nonSolde($event, 'autre_etablissement', 'ReferenceOrigine', $reference);
                 continue;
             }
+
+            $facture = $this->em->getRepository(Facture::class)->find($invoiceId);
+            if (!$facture instanceof Facture) {
+                $this->nonSolde($event, 'facture_introuvable', 'ReferenceOrigine', $reference);
+                continue;
+            }
+            if (!$facture->getEtablissement()?->getId()->equals($event->etablissementId)) {
+                $this->nonSolde($event, 'autre_etablissement', 'ReferenceOrigine', $reference);
+                continue;
+            }
+
+            // Le verrou de la facture et les gardes sous verrou sont dans `ReglementFactureHandler::enregistrer` : un règlement
+            // concurrent qui a soldé la facture entre-temps y est refusé (409), ce qui se trace ci-dessous (`reglement_refuse`).
 
             // ⚠ IDEMPOTENCE. `enregistrer` lève un 409 sur une facture qui n'attend plus de paiement,
             // et une collecte peut être rejouée (reprise). On saute donc AVANT d'appeler, sur le même
             // critère que la garde interne du handler : un rejeu devient un no-op, pas une erreur.
+            // Mais « ne plus attendre de paiement » ne se tait pas : réglée à la main, annulée, avoirisée, c'est
+            // de l'argent encaissé sans écriture, que l'exploitant doit voir (audit).
             if (!\in_array(
                 $facture->getStatut(),
                 [StatutFacture::EnAttentePaiement, StatutFacture::PartiellementReglee],
                 true,
             )) {
+                $this->nonSolde($event, 'facture_non_soldable_' . $facture->getStatut()->value, 'Facture', (string) $facture->getId());
                 continue;
             }
 
@@ -93,13 +115,34 @@ final class SettleInstallmentInvoiceOnCollecteListener
                     $event->referenceTransmission,
                     $auteur ??= $this->auteurSysteme(),
                 );
-            } catch (\Throwable) {
+            } catch (\Throwable $echec) {
                 // ⚠ L'ÉCHEC D'UNE FACTURE NE BLOQUE PAS LES AUTRES. Une remise solde N factures ;
                 // qu'une seule refuse (période comptable close, mapping trésorerie absent, écart de
                 // solde…) ne doit pas laisser les N-1 autres impayées. On passe : le trou se voit
                 // alors sur UNE facture au grand livre, pas en silence sur toute la remise.
+                //
+                // Il se voit aussi dans l'audit (G-9). `enregistrer` n'écrit le règlement qu'avec son écriture
+                // d'encaissement (un seul flush) : un refus ne laisse aucun règlement orphelin. `enregistrer` ne
+                // flushe pas l'audit, l'appelant (confirmation de remise) le fait.
+                //
+                // ⚠ SEUL UN REFUS MÉTIER SE TAIT (liste blanche : `HttpExceptionInterface`, ce que lèvent les gardes de
+                //    `ReglementFactureHandler`, `PaymentLedgerPoster`, ses résolveurs et le lettrage : 409/422). Tout le reste
+                //    (deadlock InnoDB, connexion perdue, EntityManager fermé, bogue) est RELANCÉ : InnoDB tue alors la
+                //    transaction côté serveur, et continuer en autocommit ferait « commiter » le runner sans effet, avec un 200.
+                //    Relancé, le runner défait tout (rollback + `clear`) : la confirmation échoue en bloc et se rejoue.
+                if (!$echec instanceof HttpExceptionInterface) {
+                    throw $echec;
+                }
+                $this->nonSolde($event, 'reglement_refuse', 'Facture', (string) $facture->getId(), $echec::class);
             }
         }
+    }
+
+    /** Trace « encaissé mais pas soldé » dans l'établissement de la remise (G-9), avec un motif. */
+    private function nonSolde(EcheancesCollecteesEvent $event, string $motif, string $cibleType, string $cibleId, ?string $detail = null): void
+    {
+        $entree = $this->journal->enregistrer('sepa.encaissement_non_solde', $cibleType, $cibleId, $event->etablissementId);
+        $entree->setValeurApres(array_filter(['motif' => $motif, 'detail' => $detail], static fn (?string $v): bool => null !== $v));
     }
 
     private function auteurSysteme(): Utilisateur

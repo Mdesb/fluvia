@@ -6,10 +6,13 @@ declare(strict_types=1);
  * Processus enfant des tests de concurrence (`BatchConcurrencyTest`) : démarre le noyau de test et exécute UN geste de
  * remise dans son propre processus, donc sur sa propre connexion MariaDB. Rend une ligne JSON sur la sortie standard.
  *
- *   php run-batch-action.php approve|cancel|deposit <idRemise>
+ *   php run-batch-action.php approve|cancel|deposit|confirm <idRemise>
+ *   php run-batch-action.php settle <idFacture>   (règlement manuel du solde, facture chargée AVANT le verrou)
  *   php run-batch-action.php generate <idEtablissement> <reference> <idMandat> <centimes>
  */
 
+use App\Facturation\Entity\Facture;
+use App\Facturation\Service\ReglementFactureHandler;
 use App\Kernel;
 use App\Organisation\Entity\Etablissement;
 use App\Sepa\Dto\EcheanceSepaDue;
@@ -18,6 +21,7 @@ use App\Sepa\Entity\RemiseSepa;
 use App\Sepa\Port\EcheanceSepaSource;
 use App\Sepa\Service\ApproveBatchHandler;
 use App\Sepa\Service\CancelBatchHandler;
+use App\Sepa\Service\ConfirmLinesHandler;
 use App\Sepa\Service\DeclareBatchDepositHandler;
 use App\Sepa\Service\GenerationRemiseHandler;
 use Symfony\Component\Uid\Uuid;
@@ -63,6 +67,14 @@ try {
             }
         };
         $remise = $container->get(GenerationRemiseHandler::class)->generer($etablissement, new \DateTimeImmutable('today'), $source);
+    } elseif ('settle' === $op) {
+        // Comme `EnregistrerReglementProcessor` : la facture est chargée avant d'attendre quoi que ce soit (état périmé), aucune transaction.
+        $facture = $em->find(Facture::class, $argv[2]);
+        $auteur = $em->getRepository(\App\Securite\Entity\Utilisateur::class)->findOneBy(['email' => \App\DataFixtures\SocleFixtures::ADMIN_EMAIL]);
+        $reglement = $container->get(ReglementFactureHandler::class)->enregistrer($facture, $facture->getSoldeDu(), 'prelevement', 'MANUEL', $auteur);
+        echo json_encode(['ok' => true, 'statut' => $facture->getStatut()->value]), "\n";
+
+        return;
     } else {
         // La remise est lue AVANT d'attendre le verrou, comme le fait le processeur : c'est l'état « périmé » à relire.
         $remise = $em->find(RemiseSepa::class, $argv[2]);
@@ -70,6 +82,7 @@ try {
             'approve' => $container->get(ApproveBatchHandler::class)->approve(...),
             'cancel' => $container->get(CancelBatchHandler::class)->cancel(...),
             'deposit' => $container->get(DeclareBatchDepositHandler::class)->declareDeposit(...),
+            'confirm' => $container->get(ConfirmLinesHandler::class)->confirm(...),
         };
         $remise = $handler($remise);
     }

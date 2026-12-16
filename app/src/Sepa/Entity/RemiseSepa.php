@@ -13,6 +13,7 @@ use App\Securite\Entity\Utilisateur;
 use App\Sepa\Enum\SeqTpSepa;
 use App\Sepa\Enum\StatutRemiseSepa;
 use App\Sepa\State\CancelBatchProcessor;
+use App\Sepa\State\ConfirmBatchProcessor;
 use App\Sepa\State\DeclareBatchDepositProcessor;
 use App\Sepa\State\GenererRemiseSepaProcessor;
 use App\Sepa\State\ApproveBatchProcessor;
@@ -69,6 +70,14 @@ use Symfony\Component\Uid\Uuid;
             input: false,
             security: "is_granted('PERM', 'sepa.valider_remise')",
             processor: DeclareBatchDepositProcessor::class,
+        ),
+        // « Confirmer l'encaissement » : écrit l'encaissement (G-1). Corps facultatif {"lignes": [...]}.
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/confirmer',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.confirmer_encaissement')",
+            processor: ConfirmBatchProcessor::class,
         ),
     ],
     normalizationContext: ['groups' => ['remise_sepa:read']],

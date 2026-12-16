@@ -55,6 +55,66 @@ final class BatchConcurrencyTest extends BatchScenarioTestCase
         self::assertSame(0, (int) $db->fetchOne("SELECT COUNT(*) FROM sepa_ligne_remise WHERE remise_id = ? AND statut <> 'transmise'", [$id->toBinary()]), 'aucune ligne annulée sur une remise partie');
     }
 
+    /** Étape 7 : deux confirmations simultanées ne comptent qu'une collecte (compteur, événement, audit). */
+    public function testConfirmerApresUneConfirmationConcurrenteNeRejouePas(): void
+    {
+        $remise = $this->remisePreparee();
+        $id = $remise->getId();
+        static::getContainer()->get(ApproveBatchHandler::class)->approve($remise);
+        static::getContainer()->get(DeclareBatchDepositHandler::class)->declareDeposit($remise);
+        $mandats = [];
+        foreach ($remise->getLignes() as $ligne) {
+            $mandats[(string) $ligne->getMandat()->getId()] = $ligne->getMandat()->getNbCollectesReussies();
+        }
+
+        $resultat = $this->gesteConcurrent(['confirm', (string) $id], function (Connection $a) use ($id, $mandats): void {
+            // « La première confirmation » : lignes et remise confirmées, compteurs incrémentés, avant que le verrou ne soit rendu.
+            $a->executeStatement("UPDATE sepa_remise SET statut = 'confirmee' WHERE id = ?", [$id->toBinary()]);
+            $a->executeStatement("UPDATE sepa_ligne_remise SET statut = 'confirmee' WHERE remise_id = ?", [$id->toBinary()]);
+            foreach (array_keys($mandats) as $idMandat) {
+                $a->executeStatement('UPDATE sepa_mandat SET nb_collectes_reussies = nb_collectes_reussies + 1 WHERE id = ?', [Uuid::fromString($idMandat)->toBinary()]);
+            }
+        }, $remise);
+
+        self::assertTrue($resultat['ok'], 'la seconde confirmation est un no-op : ' . json_encode($resultat));
+        self::assertSame('confirmee', $resultat['statut']);
+        $db = $this->em()->getConnection();
+        foreach ($mandats as $idMandat => $avant) {
+            self::assertSame($avant + 1, (int) $db->fetchOne('SELECT nb_collectes_reussies FROM sepa_mandat WHERE id = ?', [Uuid::fromString($idMandat)->toBinary()]), 'une seule collecte comptée par mandat');
+        }
+        self::assertSame(0, (int) $db->fetchOne("SELECT COUNT(*) FROM audit_entree WHERE action = 'sepa.encaissement_confirme' AND cible_id = ?", [(string) $id]), 'la confirmation rejouée n\'écrit pas d\'audit');
+    }
+
+    /**
+     * Revue de l'étape 7 : un règlement MANUEL (facture chargée avant, aucune transaction) ne double pas une confirmation qui
+     * commit entre-temps. Rouge sans le verrou de la facture dans `ReglementFactureHandler::enregistrer` : les gardes lisaient
+     * l'état périmé et un second règlement + une seconde écriture ENC partaient.
+     */
+    public function testUnReglementManuelPerimeEstRefuseApresUneConfirmationConcurrente(): void
+    {
+        $remise = $this->remisePreparee();
+        $factures = $this->facturerLesLignes($remise);
+        self::assertNotEmpty($factures);
+        $idFacture = $factures[0];
+        $db = $this->em()->getConnection();
+        $encaissementsAvant = $this->compterEncaissements();
+
+        $resultat = $this->gesteConcurrent(['settle', $idFacture], function (Connection $a) use ($idFacture): void {
+            // « La confirmation » commit : règlement du solde et facture payée, pendant que le manuel attend.
+            $ttc = $a->fetchOne('SELECT total_ttc FROM facturation_facture WHERE id = ?', [Uuid::fromString($idFacture)->toBinary()]);
+            $a->executeStatement(
+                'INSERT INTO facturation_reglement (id, facture_id, montant, moyen, reference, date_reglement) VALUES (?, ?, ?, ?, ?, NOW())',
+                [Uuid::v4()->toBinary(), Uuid::fromString($idFacture)->toBinary(), $ttc, 'prelevement', 'CONFIRMATION'],
+            );
+            $a->executeStatement("UPDATE facturation_facture SET statut = 'payee' WHERE id = ?", [Uuid::fromString($idFacture)->toBinary()]);
+        }, $remise, ['SELECT id FROM facturation_facture WHERE id = ? FOR UPDATE', [Uuid::fromString($idFacture)->toBinary()]]);
+
+        self::assertFalse($resultat['ok'], 'le règlement manuel périmé est refusé : ' . json_encode($resultat));
+        self::assertSame(409, $resultat['code']);
+        self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM facturation_reglement WHERE facture_id = ?', [Uuid::fromString($idFacture)->toBinary()]), 'un seul règlement');
+        self::assertSame($encaissementsAvant, $this->compterEncaissements(), 'aucune seconde écriture ENC');
+    }
+
     public function testValiderApresUneAnnulationConcurrenteEstRefuse(): void
     {
         $remise = $this->remisePreparee();
@@ -159,62 +219,5 @@ final class BatchConcurrencyTest extends BatchScenarioTestCase
         self::assertSame('validee', $db->fetchOne('SELECT statut FROM sepa_remise WHERE id = ?', [$id->toBinary()]));
         self::assertSame(0, (int) $db->fetchOne("SELECT COUNT(*) FROM sepa_ligne_remise WHERE remise_id = ? AND statut <> 'preparee'", [$id->toBinary()]));
         self::assertSame(0, (int) $db->fetchOne('SELECT COUNT(*) FROM sepa_mandat WHERE sequence_courante IS NOT NULL'), 'aucune sequenceCourante écrite');
-    }
-
-    /**
-     * @param list<string>                     $arguments arguments de `run-batch-action.php`
-     * @param \Closure(Connection): void       $changement ce que la connexion A fait avant de rendre le verrou
-     *
-     * @return array{ok: bool, code?: int|null, message?: string, statut?: string}
-     */
-    private function gesteConcurrent(array $arguments, \Closure $changement, ?RemiseSepa $remise): array
-    {
-        $em = $this->em();
-        $etab = $remise?->getEtablissement() ?? $em->getRepository(Etablissement::class)->findOneBy(['nom' => SocleFixtures::ETAB_A_NOM]);
-        $autre = DriverManager::getConnection($em->getConnection()->getParams());
-        $autre->beginTransaction();
-        $enfant = null;
-        try {
-            $autre->fetchOne('SELECT id FROM sepa_config_creancier WHERE etablissement_id = ? FOR UPDATE', [$etab->getId()->toBinary()]);
-
-            $enfant = proc_open(
-                [\PHP_BINARY, \dirname(__DIR__) . '/Support/run-batch-action.php', ...$arguments],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-                $pipes,
-                \dirname(__DIR__, 3),
-                array_merge(array_filter($_SERVER, 'is_string'), array_filter($_ENV, 'is_string'), getenv(), ['APP_ENV' => 'test']),
-            );
-            self::assertIsResource($enfant);
-
-            // Laisse à l'enfant le temps de démarrer et de se bloquer sur le verrou : il doit toujours tourner.
-            sleep(8);
-            if (!proc_get_status($enfant)['running']) {
-                self::fail('le geste concurrent devait attendre le verrou : ' . stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]));
-            }
-
-            $changement($autre);
-            $autre->commit();
-
-            stream_set_blocking($pipes[1], true);
-            $sortie = (string) stream_get_contents($pipes[1]);
-            $erreurs = (string) stream_get_contents($pipes[2]);
-            $sortie .= ' exit=' . proc_close($enfant);
-            $enfant = null;
-        } finally {
-            if ($autre->isTransactionActive()) {
-                $autre->rollBack();
-            }
-            $autre->close();
-            if (\is_resource($enfant)) {
-                proc_terminate($enfant);
-            }
-        }
-
-        $lignes = array_values(array_filter(explode("\n", trim($sortie)), static fn (string $l): bool => str_starts_with($l, '{')));
-        self::assertNotSame([], $lignes, 'le processus enfant doit répondre : ' . $sortie . $erreurs);
-        /** @var array{ok: bool, code?: int|null, message?: string, statut?: string} $resultat */
-        $resultat = json_decode((string) end($lignes), true, flags: \JSON_THROW_ON_ERROR);
-
-        return $resultat;
     }
 }
