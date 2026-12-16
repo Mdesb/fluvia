@@ -364,7 +364,7 @@ final class ConfirmEncaissementTest extends BatchScenarioTestCase
         self::assertCount(\count($factures), $audits);
         foreach ($audits as $audit) {
             self::assertSame((string) $etranger->getId(), (string) $audit->getEtablissement(), 'tracé dans l\'établissement de l\'événement');
-            self::assertSame('autre_etablissement', $audit->getValeurApres()['motif']);
+            self::assertSame('reference_inconnue', $audit->getValeurApres()['motif']);
         }
         self::assertNotSame($idA, (string) $etranger->getId());
     }
@@ -473,7 +473,7 @@ final class ConfirmEncaissementTest extends BatchScenarioTestCase
         self::assertCount(0, $this->em()->getRepository(ReglementFacture::class)->findBy(['facture' => $factures[0]]));
         $audits = $this->em()->getRepository(EntreeAudit::class)->findBy(['action' => 'sepa.encaissement_non_solde']);
         self::assertCount(1, $audits);
-        self::assertSame('autre_etablissement', $audits[0]->getValeurApres()['motif']);
+        self::assertSame('reference_inconnue', $audits[0]->getValeurApres()['motif']);
         self::assertSame($idA, (string) $audits[0]->getEtablissement());
     }
 

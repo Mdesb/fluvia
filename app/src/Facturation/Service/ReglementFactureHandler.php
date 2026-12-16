@@ -6,6 +6,7 @@ namespace App\Facturation\Service;
 
 use App\Compta\Entity\CompteComptable;
 use App\Compta\Entity\EcritureComptable;
+use App\Compta\Entity\LettrageEcriture;
 use App\Compta\Entity\LigneEcriture;
 use App\Compta\Entity\MoyenPaiement;
 use App\Compta\Entity\ProfilExploitant;
@@ -173,25 +174,45 @@ final class ReglementFactureHandler
             //    Ce qui remplaçait ce geste — `lettrer()` sur la seule ligne de la facture —
             //    marquait la créance soldée sans qu'aucune écriture ne la solde : la ligne 411
             //    restait débitrice au grand livre, lettrée contre rien.
-            $lignes = [$ligneClient];
+            //
+            // ⚠ SEULES LES LIGNES NON ENCORE LETTRÉES. Après le rejet d'un prélèvement (étape 9 du plan SEPA), la
+            //    créance de la facture et l'encaissement d'origine sont DÉJÀ lettrés entre eux, il n'existe aucun
+            //    délettrage, et `lettrerGroupe()` refuse une ligne lettrée (409). Reste à rapprocher la ligne
+            //    débitrice de l'extourne (créance rouverte) et le nouvel encaissement : leurs montants s'égalent.
+            $lignes = [];
+            $reglementsLettres = [];
+            $creanceLettree = $this->estLettree($ligneClient);
+            if (!$creanceLettree) {
+                $lignes[] = $ligneClient;
+            }
             foreach ($facture->getReglements() as $precedent) {
                 $ligne = $this->ligneClientDe($precedent->getEcritureEncaissement(), $compteClient);
-                if ($ligne !== null) {
+                if ($ligne !== null && !$this->estLettree($ligne)) {
                     $lignes[] = $ligne;
+                    $reglementsLettres[] = $precedent;
                 }
             }
 
             if (\count($lignes) > 1) {
                 $lettrages = $this->lettrage->lettrerGroupe($lignes, $auteur, $reglement->getDateReglement());
                 $code = $lettrages[0]->getReconciliationCode();
-                foreach ($facture->getReglements() as $precedent) {
+                foreach ($reglementsLettres as $precedent) {
                     $precedent->setReconciliationCode($code);
                 }
+            } elseif ($creanceLettree) {
+                // Créance déjà lettrée sans aucune ligne rouverte à lui rapprocher (lettrage manuel préalable) : on ne
+                // laisse pas une facture « payée » sans pouvoir la lettrer en silence, le refus est celui de toujours.
+                throw new ConflictHttpException('Lettrage impossible : la créance de la facture est déjà lettrée.');
             }
         }
         $this->em->flush();
 
         return $reglement;
+    }
+
+    private function estLettree(LigneEcriture $ligne): bool
+    {
+        return null !== $this->em->getRepository(LettrageEcriture::class)->findOneBy(['ligne' => $ligne->getId()]);
     }
 
     /** La ligne de l'écriture d'encaissement qui porte le compte client — celle qui se lettre. */

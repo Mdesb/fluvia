@@ -7,6 +7,7 @@ declare(strict_types=1);
  * remise dans son propre processus, donc sur sa propre connexion MariaDB. Rend une ligne JSON sur la sortie standard.
  *
  *   php run-batch-action.php approve|cancel|deposit|confirm <idRemise>
+ *   php run-batch-action.php reverse <idFacture> <référence du règlement> <idEtablissement> <centimes>   (extourne du règlement, facture chargée AVANT le verrou)
  *   php run-batch-action.php settle <idFacture>   (règlement manuel du solde, facture chargée AVANT le verrou)
  *   php run-batch-action.php generate <idEtablissement> <reference> <idMandat> <centimes>
  */
@@ -67,6 +68,14 @@ try {
             }
         };
         $remise = $container->get(GenerationRemiseHandler::class)->generer($etablissement, new \DateTimeImmutable('today'), $source);
+    } elseif ('reverse' === $op) {
+        // Comme le listener de rejet : la facture est chargée avant d'attendre quoi que ce soit (état périmé), aucune transaction.
+        $facture = $em->find(Facture::class, $argv[2]);
+        $auteur = $em->getRepository(\App\Securite\Entity\Utilisateur::class)->findOneBy(['email' => \App\DataFixtures\SocleFixtures::ADMIN_EMAIL]);
+        $resultat = $container->get(\App\Facturation\Service\SettlementReversalHandler::class)->reverse($facture, Uuid::fromString($argv[4]), $argv[3], (int) $argv[5], $auteur);
+        echo json_encode(['ok' => true, 'statut' => $facture->getStatut()->value, 'extourne' => null !== $resultat->negative, 'raison' => $resultat->skipReason]), "\n";
+
+        return;
     } elseif ('settle' === $op) {
         // Comme `EnregistrerReglementProcessor` : la facture est chargée avant d'attendre quoi que ce soit (état périmé), aucune transaction.
         $facture = $em->find(Facture::class, $argv[2]);

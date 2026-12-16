@@ -75,17 +75,17 @@ final class SettleInstallmentInvoiceOnCollecteListener
             //    de l'établissement qui a confirmé la remise. Une autre est ignorée ET tracée (dans l'établissement de
             //    la remise, sans exposer la pièce de l'autre).
             if (!$reservation->getEtablissement()?->getId()->equals($event->etablissementId)) {
-                $this->nonSolde($event, 'autre_etablissement', 'ReferenceOrigine', $reference);
+                $this->nonSolde($event, 'reference_inconnue', 'ReferenceOrigine', $reference);
                 continue;
             }
 
             $facture = $this->em->getRepository(Facture::class)->find($invoiceId);
             if (!$facture instanceof Facture) {
-                $this->nonSolde($event, 'facture_introuvable', 'ReferenceOrigine', $reference);
+                $this->nonSolde($event, 'reference_inconnue', 'ReferenceOrigine', $reference);
                 continue;
             }
             if (!$facture->getEtablissement()?->getId()->equals($event->etablissementId)) {
-                $this->nonSolde($event, 'autre_etablissement', 'ReferenceOrigine', $reference);
+                $this->nonSolde($event, 'reference_inconnue', 'ReferenceOrigine', $reference);
                 continue;
             }
 
@@ -138,10 +138,15 @@ final class SettleInstallmentInvoiceOnCollecteListener
         }
     }
 
-    /** Trace « encaissé mais pas soldé » dans l'établissement de la remise (G-9), avec un motif. */
+    /**
+     * Trace « encaissé mais pas soldé » dans l'établissement de la remise (G-9), avec un motif.
+     * `reference_inconnue` sert à la fois pour une facture introuvable et pour une pièce d'un autre établissement : deux motifs
+     * seraient un oracle d'existence inter-établissements.
+     */
     private function nonSolde(EcheancesCollecteesEvent $event, string $motif, string $cibleType, string $cibleId, ?string $detail = null): void
     {
-        $entree = $this->journal->enregistrer('sepa.encaissement_non_solde', $cibleType, $cibleId, $event->etablissementId);
+        // `cibleId` tient dans sa colonne (64) quelle que soit la référence reçue.
+        $entree = $this->journal->enregistrer('sepa.encaissement_non_solde', $cibleType, mb_substr($cibleId, 0, 64), $event->etablissementId);
         $entree->setValeurApres(array_filter(['motif' => $motif, 'detail' => $detail], static fn (?string $v): bool => null !== $v));
     }
 
