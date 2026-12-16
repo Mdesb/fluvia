@@ -227,6 +227,11 @@ services:
     # arrivent aux étapes suivantes ; il doit être vérifiable avant eux, pas grâce à eux.
     App\Compta\Service\PaymentLedgerPoster:
         public: true
+    # Extourne d'écriture (plan SEPA étape 8). `public: true` : sans lui le service est supprimé à la
+    # compilation tant que rien ne l'injecte. À RETIRER à l'étape 9, quand le consommateur l'injecte
+    # (plan §9).
+    App\Compta\Service\LedgerEntryReverser:
+        public: true
     # Composeur de la facture d'une echeance (chaine-encaissement G-1). Public pour acces direct
     # depuis les tests, meme patron que ci-dessus : son consommateur est la commande planifiee de
     # l'etape suivante, et cette etape-ci doit etre verifiable AVANT elle, pas grace a elle.
