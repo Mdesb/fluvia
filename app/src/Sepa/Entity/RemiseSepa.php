@@ -9,9 +9,14 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use App\Organisation\Entity\Etablissement;
+use App\Securite\Entity\Utilisateur;
 use App\Sepa\Enum\SeqTpSepa;
 use App\Sepa\Enum\StatutRemiseSepa;
+use App\Sepa\State\CancelBatchProcessor;
+use App\Sepa\State\ConfirmBatchProcessor;
+use App\Sepa\State\DeclareBatchDepositProcessor;
 use App\Sepa\State\GenererRemiseSepaProcessor;
+use App\Sepa\State\ApproveBatchProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -41,6 +46,38 @@ use Symfony\Component\Uid\Uuid;
             input: false,
             security: "is_granted('PERM', 'sepa.generer_remise') or is_granted('PERM', 'compta.gerer')",
             processor: GenererRemiseSepaProcessor::class,
+        ),
+        // « Valider l'envoi » (revérifie les lignes, 409 si l'une a changé). Remise cherchée par ID : le contrôle de périmètre est dans le processeur.
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/valider',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.valider_remise')",
+            processor: ApproveBatchProcessor::class,
+        ),
+        // Annule la remise et toutes ses lignes (libère les échéances).
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/annuler',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.valider_remise')",
+            processor: CancelBatchProcessor::class,
+        ),
+        // « J'ai déposé le fichier » (connecteur fichiers).
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/declarer-depot',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.valider_remise')",
+            processor: DeclareBatchDepositProcessor::class,
+        ),
+        // « Confirmer l'encaissement » : écrit l'encaissement (G-1). Corps facultatif {"lignes": [...]}.
+        new Post(
+            uriTemplate: '/sepa/remises/{id}/confirmer',
+            read: false,
+            input: false,
+            security: "is_granted('PERM', 'sepa.confirmer_encaissement')",
+            processor: ConfirmBatchProcessor::class,
         ),
     ],
     normalizationContext: ['groups' => ['remise_sepa:read']],
@@ -85,7 +122,7 @@ class RemiseSepa
     #[Groups(['remise_sepa:read'])]
     private int $ctrlSumCentimes = 0;
 
-    #[ORM\Column(length: 10, enumType: StatutRemiseSepa::class, options: ['default' => 'brouillon'])]
+    #[ORM\Column(length: 20, enumType: StatutRemiseSepa::class, options: ['default' => 'brouillon'])]
     #[Groups(['remise_sepa:read'])]
     private StatutRemiseSepa $statut = StatutRemiseSepa::Brouillon;
 
@@ -95,6 +132,37 @@ class RemiseSepa
     #[ORM\Column(length: 64, nullable: true)]
     #[Groups(['remise_sepa:read'])]
     private ?string $referenceTransmission = null;
+
+    /** Quand l'exploitant a validé la remise (geste « Valider l'envoi »). */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[Groups(['remise_sepa:read'])]
+    private ?\DateTimeImmutable $valideeLe = null;
+
+    #[ORM\ManyToOne(targetEntity: Utilisateur::class)]
+    #[ORM\JoinColumn(name: 'validee_par_id', nullable: true)]
+    private ?Utilisateur $valideePar = null;
+
+    /** Quand le fichier a été déclaré déposé / transmis. */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[Groups(['remise_sepa:read'])]
+    private ?\DateTimeImmutable $transmiseLe = null;
+
+    /** Dernier jour pour valider et déposer la remise à temps (calculé à la préparation). */
+    #[ORM\Column(type: 'date_immutable', nullable: true)]
+    #[Groups(['remise_sepa:read'])]
+    private ?\DateTimeImmutable $echeanceLimiteLe = null;
+
+    /** Quand l'alerte « remise non validée » est partie (une seule par remise). */
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    private ?\DateTimeImmutable $alerteEnvoyeeLe = null;
+
+    /**
+     * Remise `transmise` avant le raccordement bancaire, reprise `confirmee` sans rien rejouer :
+     * son encaissement était déjà écrit, aucune banque ne l'a confirmé (P15).
+     */
+    #[ORM\Column(options: ['default' => false])]
+    #[Groups(['remise_sepa:read'])]
+    private bool $repriseHistorique = false;
 
     /** @var Collection<int, LigneRemiseSepa> */
     #[ORM\OneToMany(targetEntity: LigneRemiseSepa::class, mappedBy: 'remise', cascade: ['persist'])]
@@ -126,6 +194,22 @@ class RemiseSepa
     #[ORM\Column(name: 'motif_exclusion', length: 255, nullable: true)]
     #[Groups(['remise_sepa:read'])]
     private ?string $motifExclusion = null;
+
+    /** Non persisté : avertissement du dernier geste (ex. date limite de dépôt dépassée). */
+    #[Groups(['remise_sepa:read'])]
+    private ?string $avertissement = null;
+
+    public function getAvertissement(): ?string
+    {
+        return $this->avertissement;
+    }
+
+    public function setAvertissement(?string $avertissement): self
+    {
+        $this->avertissement = $avertissement;
+
+        return $this;
+    }
 
     public function getId(): Uuid
     {
@@ -288,6 +372,78 @@ class RemiseSepa
     public function setMotifExclusion(?string $motifExclusion): self
     {
         $this->motifExclusion = $motifExclusion;
+
+        return $this;
+    }
+
+    public function getValideeLe(): ?\DateTimeImmutable
+    {
+        return $this->valideeLe;
+    }
+
+    public function setValideeLe(?\DateTimeImmutable $valideeLe): self
+    {
+        $this->valideeLe = $valideeLe;
+
+        return $this;
+    }
+
+    public function getValideePar(): ?Utilisateur
+    {
+        return $this->valideePar;
+    }
+
+    public function setValideePar(?Utilisateur $valideePar): self
+    {
+        $this->valideePar = $valideePar;
+
+        return $this;
+    }
+
+    public function getTransmiseLe(): ?\DateTimeImmutable
+    {
+        return $this->transmiseLe;
+    }
+
+    public function setTransmiseLe(?\DateTimeImmutable $transmiseLe): self
+    {
+        $this->transmiseLe = $transmiseLe;
+
+        return $this;
+    }
+
+    public function getEcheanceLimiteLe(): ?\DateTimeImmutable
+    {
+        return $this->echeanceLimiteLe;
+    }
+
+    public function setEcheanceLimiteLe(?\DateTimeImmutable $echeanceLimiteLe): self
+    {
+        $this->echeanceLimiteLe = $echeanceLimiteLe;
+
+        return $this;
+    }
+
+    public function getAlerteEnvoyeeLe(): ?\DateTimeImmutable
+    {
+        return $this->alerteEnvoyeeLe;
+    }
+
+    public function setAlerteEnvoyeeLe(?\DateTimeImmutable $alerteEnvoyeeLe): self
+    {
+        $this->alerteEnvoyeeLe = $alerteEnvoyeeLe;
+
+        return $this;
+    }
+
+    public function isRepriseHistorique(): bool
+    {
+        return $this->repriseHistorique;
+    }
+
+    public function setRepriseHistorique(bool $repriseHistorique): self
+    {
+        $this->repriseHistorique = $repriseHistorique;
 
         return $this;
     }

@@ -233,6 +233,7 @@ const MOTS = {
   // Le cycle d'une remise : composée en brouillon, figée en XML, puis remise à la banque.
   generee: 'Générée',
   transmise: 'Transmise à la banque',
+  echec_envoi: "Échec d'envoi",
 
   // Le cycle d'une ÉCHÉANCE (`App\Membership\Enum\StatutEcheanceSepa`). Quatre manquaient, et la fiche
   // d'un abonnement les affichait en code brut : « prelevee », « rejetee », « gelee ».

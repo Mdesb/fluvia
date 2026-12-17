@@ -4054,3 +4054,47 @@ laissée en attente pendant l'extinction part au premier passage après le rallu
 - Ce qui était en base n'existe plus que dans la sauvegarde habituelle, jusqu'à sa rotation.
 - Un métier qui n'avait que l'activité Hébergement ou Restauration se retrouve sans activité.
 - La migration doit être déployée avec le retrait du code, jamais seule.
+
+## D141 — Le prélèvement SEPA se raccorde à une vraie banque : D112 levée pour le SEPA, encaissement à la confirmation
+
+**Décidé par Maxime le 14/12/2026 (demande) et le 15/12/2026 (CP-1 de `features/sepa-raccordement-bancaire`, questions Q-A à Q-D du plan) ; livré par la branche `feature/sepa-raccordement-bancaire`, lot 1 (socle + connecteur fichiers).**
+
+**Ce qui est décidé.**
+- **D112 est levée pour le raccordement SEPA.** Le « premier client qui réclame le prélèvement réel » est là : le collecteur SEPA bouchon cesse d'être la voie de remise. Le bouchon carte (PSP) de D112 n'est **pas** concerné et reste tel quel.
+- **Raccordement par établissement.** Plusieurs connecteurs, choisis par exploitant ; le lot 1 livre le connecteur **fichiers** (Fluvia produit le pain.008, l'exploitant le dépose, puis importe pain.002 / camt.054). Stripe (lot 2) et EBICS (lot 3) viennent ensuite, sans changer le socle.
+- **États (P1).** Remise : `brouillon` → `generee` (préparée) → `validee` → `transmise` → `confirmee`, plus `annulee` et `echec_envoi` (réservé aux lots 2-3). Ligne : `preparee` → `transmise` → `confirmee` | `rejetee` (+ `annulee`). Échéance Sport : `a_venir` → `transmise` → `prelevee` | `rejetee`. `transmise` ne veut plus dire « encaissée ».
+- **L'encaissement s'écrit à la confirmation**, jamais à la préparation ni au dépôt : confirmation à la main par l'exploitant (relevé vu) ou crédit d'un camt.054 importé ; **aucune confirmation automatique par délai** (Q-A). Deux gestes pour le connecteur fichiers, « Valider » puis « J'ai déposé le fichier » (Q-B).
+- **U-3 : un rejet après confirmation s'extourne, il ne se compense pas par un avoir.** Écriture d'extourne de l'encaissement (journal EXT, datée du jour du rejet) + règlement négatif (patron D45) + facture rouverte. Un avoir annulerait la vente alors que le client doit toujours l'argent. La chaîne scellée NF525 ne porte pas les règlements : la facture n'est pas altérée.
+- **Réglage de recouvrement : celui de l'établissement l'emporte** (Q-C). Le **défaut** de `momentRefusAcces` devient `apres_1er_echec` (accès coupé dès le premier rejet) ; un établissement qui a déjà une ligne de politique n'est pas modifié (question Q-F ouverte). Rejet hors abonnement (no-show, repli carte) : impayé seul, aucun accès coupé (Q-D).
+- **Les remises déjà `transmise` sont reprises `confirmee`** avec un indicateur « reprise historique », sans rien rejouer (leur encaissement était déjà écrit) : la base ne ment pas sur ce qu'une banque a ou non confirmé.
+
+**Pourquoi.** Tant que « transmise » voulait dire « encaissée à la génération », l'application écrivait une recette que personne n'avait reçue : un rejet n'avait rien à défaire, un fichier jamais déposé passait pour payé. Écrire l'encaissement à la confirmation rend les états vrais et donne un sens au rejet.
+
+**Contreparties acceptées.**
+- **Plus aucun encaissement SEPA automatique entre la préparation et la confirmation** : l'exploitant doit confirmer (ou importer un camt.054). Tant que les étapes 5 à 10 du plan ne sont pas toutes livrées, la préprod ne doit pas être déployée (plus aucun encaissement dans l'intervalle).
+- Le connecteur fichiers repose sur un geste humain (« j'ai déposé ») que rien ne vérifie.
+- Q-E reste non vérifiée : les crédits figurent-ils dans le camt.054 RDD de la banque ? Sinon, seule la confirmation manuelle existe pour les fichiers.
+- Un établissement déjà paramétré garde son attente avant coupure d'accès (Q-F).
+
+**Alternatives écartées.** Un avoir pour défaire l'encaissement (annule la vente, pas l'encaissement). Une confirmation automatique par délai (écrit une recette non vue). Écraser en bloc les politiques de recouvrement existantes (on ne distingue pas « choisi » de « défaut »).
+
+**Comment on le voit tenir.** Aucune écriture d'encaissement avant la confirmation (test de non-régression de l'étape 5) ; le rejet d'une ligne confirmée laisse une facture rouverte, deux règlements de somme nulle et une extourne liée (test de l'étape 9) ; garde-fou n°46.
+
+## D142 — Défaut de recouvrement : coupure d'accès au 1er rejet (`apres_1er_echec`), sans toucher aux réglages existants
+
+**Décidé par Maxime le 15/12/2026 (Q-C du plan de `features/sepa-raccordement-bancaire`, tracé à D141) ; livré par la branche `feature/sepa-raccordement-bancaire`, étape 10 (migration M5).**
+
+**Ce qui est décidé.**
+- Le défaut de `PolitiqueRecouvrement.momentRefusAcces` devient `apres_1er_echec` : l'accès est coupé dès le premier rejet bancaire. Il vaut pour un établissement **sans politique** et pour toute politique créée après M5 sans réglage explicite.
+- **M5 ne modifie aucune ligne `recouvrement_politique` existante** (aucun `UPDATE`) : un établissement qui a déjà un réglage, explicite ou hérité de l'ancien défaut `apres_representation_echouee`, le garde. `apres_representation_echouee` et `apres_n_representations_echouees` restent des réglages explicites, respectés.
+
+**Pourquoi.** Avec un vrai prélèvement, un rejet est un fait bancaire : l'adhérent a reçu un service non payé. Attendre l'échec d'une représentation n'est pas un défaut sûr. En revanche, on ne distingue pas « choisi » de « hérité du défaut » dans les lignes existantes : les réécrire changerait qui perd l'accès, et quand, sans que l'exploitant l'ait décidé.
+
+**Contreparties acceptées.**
+- Un établissement qui a une politique héritée de l'ancien défaut garde l'attente avant coupure, sans le savoir ; il faut le lui dire (question Q-F de D141).
+- Un établissement sans politique voit désormais l'accès coupé au 1er rejet, y compris pour une cause temporaire (provision insuffisante).
+- Les écrans qui affichent un défaut codé en dur (`Sport.jsx`, `ImpayesRecouvrement.jsx`) restent périmés jusqu'à l'étape 17.
+
+**Alternatives écartées.** Réécrire toutes les politiques existantes (volontés des exploitants écrasées). Garder `apres_representation_echouee` par défaut (un rejet réel resterait ouvert plusieurs jours).
+
+**Comment on le voit tenir.** `RejectionApplierTest` (sans politique : accès coupé au 1er rejet ; réglage explicite respecté) et `RecoveryPolicyDefaultMigrationTest` (M5 ne touche pas une ligne préexistante).

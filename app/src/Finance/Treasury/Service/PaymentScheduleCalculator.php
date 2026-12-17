@@ -87,10 +87,10 @@ final class PaymentScheduleCalculator
         $remises = $this->em->createQueryBuilder()
             ->select('r')->from(RemiseSepa::class, 'r')
             ->andWhere('r.etablissement IN (:etablissements)')
-            ->andWhere('r.statut != :transmise')
+            ->andWhere('r.statut NOT IN (:sansEntreeAttendue)')
             ->andWhere('r.dateCollecte BETWEEN :from AND :to')
             ->setParameter('etablissements', $etablissements, ArrayParameterType::BINARY)
-            ->setParameter('transmise', StatutRemiseSepa::Transmise)
+            ->setParameter('sansEntreeAttendue', [StatutRemiseSepa::Confirmee, StatutRemiseSepa::Annulee, StatutRemiseSepa::EchecEnvoi])
             ->setParameter('from', $from, 'date_immutable')
             ->setParameter('to', $to, 'date_immutable')
             ->getQuery()->getResult();

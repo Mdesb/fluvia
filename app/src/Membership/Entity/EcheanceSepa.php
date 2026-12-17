@@ -70,7 +70,9 @@ use App\Membership\Entity\Membership;
             uriTemplate: '/sport/echeances/{id}/simuler-rejet',
             read: true,
             input: false,
-            security: "is_granted('PERM', 'recouvrement.piloter')",
+            // Un vrai rejet bancaire (extourne, impayé, accès coupé) : piloter le recouvrement ne suffit pas, il faut aussi pouvoir
+            // déclarer un rejet SEPA (recontrôlé dans le processeur contre l'établissement de l'abonnement).
+            security: "is_granted('PERM', 'recouvrement.piloter') and is_granted('PERM', 'sepa.declarer_rejet')",
             processor: SimulerRejetProcessor::class,
             output: IncidentImpaye::class,
             normalizationContext: ['groups' => ['incident:read']],

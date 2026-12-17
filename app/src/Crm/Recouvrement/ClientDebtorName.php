@@ -12,9 +12,9 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Le nom d'un redevable de type `crm.client` — celui que produit TOUT rejet SEPA.
  *
- * `DeclarerRejetSepaProcessor::TYPE_REDEVABLE_CLIENT` vaut `crm.client`, et la référence est l'UUID
- * du client du mandat. C'est donc le type le plus fréquent à l'écran Recouvrement, et le seul qui
- * n'avait aucun module pour le nommer.
+ * `RejectionApplier` désigne `crm.client` (référence : l'UUID du client du mandat) quand aucune verticale ne reconnaît
+ * l'échéance rejetée, et les sources Réservation et CardFallback le rendent aussi. C'est donc le type le plus fréquent à
+ * l'écran Recouvrement, et le seul qui n'avait aucun module pour le nommer.
  *
  * ⚠ CE PORT NE SAIT QUE NOMMER. Il n'implémente pas `RedevablePort` : une implémentation de celui-là
  * fournirait aussi `estLieA()`, que `RedevableSoiVoter` consulte, et changerait donc qui voit quoi.

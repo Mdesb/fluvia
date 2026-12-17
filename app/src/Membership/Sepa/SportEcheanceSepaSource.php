@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace App\Membership\Sepa;
 
 use App\Organisation\Entity\Etablissement;
+use App\Membership\Recouvrement\AbonnementFitnessRedevablePort;
+use App\Sepa\Dto\DebtorRef;
+use App\Sepa\Dto\DueState;
 use App\Sepa\Dto\EcheanceSepaDue;
+use App\Sepa\Dto\RejectionResult;
 use App\Sepa\Entity\RemiseSepa as SepaRemiseSepa;
 use App\Sepa\Port\EcheanceSepaSource;
 use App\Offre\Entity\Produit;
@@ -13,6 +17,7 @@ use App\Membership\Entity\Membership;
 use App\Membership\Entity\EcheanceSepa;
 use App\Membership\Enum\StatutEcheanceSepa;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * Implémentation Sport du port `EcheanceSepaSource` (plan §3/§5) : fournit au module SEPA partagé les
@@ -144,18 +149,92 @@ final class SportEcheanceSepaSource implements EcheanceSepaSource
         return $taux;
     }
 
-    public function marquerCollectees(SepaRemiseSepa $remise, array $referencesOrigine): void
+    public function marquerTransmises(Etablissement $etablissement, SepaRemiseSepa $remise, array $referencesOrigine): void
     {
-        $repository = $this->em->getRepository(EcheanceSepa::class);
         foreach ($referencesOrigine as $reference) {
-            $echeance = $repository->find($reference);
-            if (!$echeance instanceof EcheanceSepa) {
-                // Référence appartenant à une autre verticale (agrégation `CompositeEcheanceSepaSource`).
+            $echeance = $this->owned($etablissement, $reference);
+            // Monotone : seule une échéance « à venir » part en transmission.
+            if ($echeance === null || $echeance->getStatut() !== StatutEcheanceSepa::AVenir) {
+                continue;
+            }
+            $echeance->setRemise($remise);
+            $echeance->setStatut(StatutEcheanceSepa::Transmise);
+        }
+    }
+
+    /**
+     * Confirmation de l'encaissement : seul moment où l'échéance devient `prelevee`, et seulement
+     * depuis `transmise` (la génération ne l'appelle plus, plan sepa-raccordement-bancaire étape 5).
+     */
+    public function marquerCollectees(Etablissement $etablissement, SepaRemiseSepa $remise, array $referencesOrigine): void
+    {
+        foreach ($referencesOrigine as $reference) {
+            $echeance = $this->owned($etablissement, $reference);
+            if ($echeance === null || !\in_array($echeance->getStatut(), [StatutEcheanceSepa::Transmise], true)) {
                 continue;
             }
             $echeance->setRemise($remise);
             $echeance->setStatut(StatutEcheanceSepa::Prelevee);
-            $echeance->setDateExecutionReelle(new \DateTimeImmutable());
+            if ($echeance->getDateExecutionReelle() === null) {
+                $echeance->setDateExecutionReelle(new \DateTimeImmutable());
+            }
         }
+    }
+
+    public function marquerRejetee(Etablissement $etablissement, string $referenceOrigine): RejectionResult
+    {
+        $echeance = $this->owned($etablissement, $referenceOrigine);
+        if ($echeance === null) {
+            return RejectionResult::notMine();
+        }
+        // Un rejeu (déjà rejetée), une échéance abandonnée ou gelée : la mienne, mais rien à recouvrer.
+        if (!\in_array($echeance->getStatut(), [StatutEcheanceSepa::Transmise, StatutEcheanceSepa::Prelevee, StatutEcheanceSepa::AVenir], true)) {
+            return RejectionResult::withoutDebtor();
+        }
+        $echeance->setStatut(StatutEcheanceSepa::Rejetee);
+
+        // `owned()` garantit un abonnement : sans lui, l'établissement n'est pas vérifiable.
+        return RejectionResult::withDebtor(new DebtorRef(AbonnementFitnessRedevablePort::TYPE, (string) $echeance->getAbonnement()?->getId()));
+    }
+
+    public function currentState(Etablissement $etablissement, \DateTimeImmutable $collectionDate, array $referencesOrigine): array
+    {
+        $states = [];
+        foreach (array_unique($referencesOrigine) as $reference) {
+            $echeance = $this->owned($etablissement, $reference);
+            if ($echeance === null) {
+                continue;
+            }
+            // Mêmes conditions que `echeancesDues()` : « à venir » et programmée au plus tard à la date de prélèvement.
+            $statut = $echeance->getStatut();
+            $due = $statut === StatutEcheanceSepa::AVenir && $echeance->getDateProgrammee() <= $collectionDate;
+            $states[] = new DueState(
+                referenceOrigine: $reference,
+                mandatId: $echeance->getAbonnement()?->getMandatSepa()?->getId(),
+                montantCentimes: $echeance->getMontantCentimes(),
+                stillDue: $due,
+                reason: $due ? null : ($statut !== StatutEcheanceSepa::AVenir
+                    ? sprintf('échéance « %s » (annulée, gelée par une pause, ou déjà traitée)', $statut->value)
+                    : 'échéance reportée après la date de prélèvement'),
+            );
+        }
+
+        return $states;
+    }
+
+    /**
+     * L'échéance désignée, si elle est de Sport ET de cet établissement. Une référence d'une autre
+     * verticale n'est pas toujours un UUID : on ne la passe pas au `find`. Sans abonnement, l'établissement
+     * n'est pas vérifiable : l'échéance n'est pas reconnue.
+     */
+    private function owned(Etablissement $etablissement, string $reference): ?EcheanceSepa
+    {
+        $echeance = Uuid::isValid($reference) ? $this->em->getRepository(EcheanceSepa::class)->find($reference) : null;
+        if (!$echeance instanceof EcheanceSepa) {
+            return null;
+        }
+        $proprietaire = $echeance->getAbonnement()?->getEtablissement();
+
+        return $proprietaire !== null && $proprietaire->getId()->equals($etablissement->getId()) ? $echeance : null;
     }
 }

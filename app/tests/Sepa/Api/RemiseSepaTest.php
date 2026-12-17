@@ -27,7 +27,8 @@ final class RemiseSepaTest extends SepaApiTestCase
         [$client, $entete] = $this->adminSurA();
 
         $remise = $this->remiseDemoRegie();
-        self::assertSame('transmise', $remise->getStatut()->value);
+        self::assertSame('generee', $remise->getStatut()->value, 'La génération prépare seulement : rien n\'est transmis (étape 5).');
+        self::assertNull($remise->getReferenceTransmission());
         self::assertSame(1, $remise->getNbTxs());
         self::assertSame(6300, $remise->getCtrlSumCentimes());
         self::assertSame('FRST', $remise->getSeqTp()?->value, 'Mandat jamais collecté avant cette remise.');
@@ -36,7 +37,7 @@ final class RemiseSepaTest extends SepaApiTestCase
         self::assertResponseIsSuccessful();
         $corps = $client->getResponse()->toArray();
         self::assertSame(1, $corps['nbTxs']);
-        self::assertSame('transmise', $corps['statut']);
+        self::assertSame('generee', $corps['statut']);
     }
 
     public function testTelechargementPain008DeLaRemiseRegieContientUltmtCdtrEtAmdmntInd(): void

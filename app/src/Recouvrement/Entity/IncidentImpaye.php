@@ -217,6 +217,15 @@ class IncidentImpaye
     #[Groups(['incident:read'])]
     private bool $accesBloque = false;
 
+    /**
+     * Drapeau posé par la voie de rejet unique quand l'extourne de l'encaissement n'a pas été faite comme prévu (ex.
+     * `ligne_sans_reglement_propre`, `reglement_sous_autre_reference`, `extourne_partielle`). Informatif : il ne change pas la
+     * politique d'accès, il dit à l'exploitant qu'un geste de rapprochement manuel est peut-être à faire.
+     */
+    #[ORM\Column(length: 64, nullable: true)]
+    #[Groups(['incident:read'])]
+    private ?string $sepaWarning = null;
+
     public function __construct()
     {
         $this->id = Uuid::v4();
@@ -403,6 +412,18 @@ class IncidentImpaye
     public function setMotifReouvertureForcee(?string $motifReouvertureForcee): self
     {
         $this->motifReouvertureForcee = $motifReouvertureForcee;
+
+        return $this;
+    }
+
+    public function getSepaWarning(): ?string
+    {
+        return $this->sepaWarning;
+    }
+
+    public function setSepaWarning(?string $sepaWarning): self
+    {
+        $this->sepaWarning = $sepaWarning;
 
         return $this;
     }

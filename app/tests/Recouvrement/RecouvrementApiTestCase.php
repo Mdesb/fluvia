@@ -34,6 +34,8 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 abstract class RecouvrementApiTestCase extends ApiTestCase
 {
+    use \App\Tests\Sepa\Support\PresentsInstalments;
+
     protected static ?bool $alwaysBootKernel = true;
 
     protected function setUp(): void

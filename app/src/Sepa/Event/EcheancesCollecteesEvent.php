@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Sepa\Event;
 
+use Symfony\Component\Uid\Uuid;
+
 /**
  * Émis après une collecte SEPA réussie : la remise est transmise et les échéances de
  * `referencesOrigine` viennent de passer à `Prelevee`.
@@ -18,10 +20,14 @@ namespace App\Sepa\Event;
  */
 final class EcheancesCollecteesEvent
 {
-    /** @param list<string> $referencesOrigine ids d'échéances = référence d'origine de leurs factures. */
+    /**
+     * @param list<string> $referencesOrigine ids d'échéances = référence d'origine de leurs factures.
+     * @param Uuid         $etablissementId   établissement de la remise : l'abonné ne solde que SES pièces (cloisonnement)
+     */
     public function __construct(
         public readonly array $referencesOrigine,
         public readonly ?string $referenceTransmission,
+        public readonly Uuid $etablissementId,
     ) {
     }
 }

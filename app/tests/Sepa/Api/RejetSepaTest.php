@@ -25,12 +25,13 @@ final class RejetSepaTest extends SepaApiTestCase
         self::assertInstanceOf(MandatSepa::class, $mandat);
         $ligne = $em->getRepository(LigneRemiseSepa::class)->findOneBy(['mandat' => $mandat]);
         self::assertInstanceOf(LigneRemiseSepa::class, $ligne);
+        $this->partirALaBanque($ligne);
 
         $client->request('POST', '/api/rejet_sepas', $entete + ['json' => [
             'ligne' => '/api/ligne_remise_sepas/' . $ligne->getId(),
             'codeMotif' => 'AM04',
             'libelleMotif' => 'Fonds insuffisants',
-            'dateRejet' => '2026-01-15',
+            'dateRejet' => (new \DateTimeImmutable('today'))->format('Y-m-d'),
         ]]);
         self::assertResponseIsSuccessful();
         $rejet = $client->getResponse()->toArray();

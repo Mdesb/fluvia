@@ -22,8 +22,13 @@ use Symfony\Component\Validator\Constraints as Assert;
  * Politique de recouvrement (1 par établissement) — moteur générique partagé, extrait de
  * `App\Sport\Entity\PolitiqueAntiImpayes` pour être réutilisable par toute activité à abonnement
  * (Sport, Piscine en régie, futures). Pilote `App\Recouvrement\Service\MoteurRecouvrementHandler` :
- * nombre de représentations, calendrier, moment du refus d'accès (paramétrable, y compris dès le 1ᵉʳ
- * échec). Rattachée à l'établissement, pas à une verticale.
+ * nombre de représentations, calendrier, moment du refus d'accès (paramétrable). Rattachée à l'établissement,
+ * pas à une verticale.
+ *
+ * ⚠ DÉFAUT DU MOMENT DE REFUS : `apres_1er_echec` (plan sepa-raccordement-bancaire, étape 10, M5). Un prélèvement
+ * rejeté par la banque coupe l'accès dès le rejet ; attendre l'échec d'une représentation est un réglage EXPLICITE
+ * (`apres_representation_echouee`, `apres_n_representations_echouees`). Le défaut ne vaut que pour un établissement
+ * SANS politique ou dont la politique naît après M5 : M5 ne réécrit aucune ligne existante (qui garde son réglage).
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'recouvrement_politique')]
@@ -67,9 +72,9 @@ class PolitiqueRecouvrement
     #[Groups(['politique_recouvrement:read', 'politique_recouvrement:write'])]
     private array $calendrierRepresentationJours = [5];
 
-    #[ORM\Column(length: 32, enumType: MomentRefusAcces::class, options: ['default' => 'apres_representation_echouee'])]
+    #[ORM\Column(length: 32, enumType: MomentRefusAcces::class, options: ['default' => 'apres_1er_echec'])]
     #[Groups(['politique_recouvrement:read', 'politique_recouvrement:write'])]
-    private MomentRefusAcces $momentRefusAcces = MomentRefusAcces::ApresRepresentationEchouee;
+    private MomentRefusAcces $momentRefusAcces = MomentRefusAcces::Apres1erEchec;
 
     #[ORM\Column(type: 'smallint', nullable: true)]
     #[Groups(['politique_recouvrement:read', 'politique_recouvrement:write'])]

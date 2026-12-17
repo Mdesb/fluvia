@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Facturation\EventListener;
 
+use App\Audit\Service\JournalAudit;
 use App\Compta\Entity\MoyenPaiement;
 use App\Compta\Service\PaymentLedgerPoster;
 use App\Facturation\Entity\Facture;
+use App\Facturation\Enum\StatutFacture;
 use App\Facturation\Service\ReglementFactureHandler;
 use App\Facturation\Service\ResolveurComptesFacturation;
 use App\Recouvrement\Event\IncidentImpayeResoluEvent;
@@ -50,6 +52,7 @@ final class SettleInvoiceOnIncidentResolvedListener
         private readonly ReglementFactureHandler $reglements,
         private readonly PaymentLedgerPoster $encaissements,
         private readonly ResolveurComptesFacturation $comptes,
+        private readonly JournalAudit $audit,
     ) {
     }
 
@@ -70,20 +73,51 @@ final class SettleInvoiceOnIncidentResolvedListener
         $reference = $incident->getReferenceResolution();
 
         $factureRef = $incident->getFactureOrigineRef();
+        $fallbackReason = null;
         if ($factureRef instanceof Uuid) {
             $facture = $this->em->getRepository(Facture::class)->find($factureRef);
-            if ($facture instanceof Facture) {
+            if ($facture instanceof Facture && $this->peutEtreSoldee($facture, $event->montantCentimes)) {
                 $this->reglements->enregistrer($facture, $montant, $moyen, $reference, $auteur);
 
                 return;
             }
+            $fallbackReason = $facture instanceof Facture ? 'facture_non_soldable' : 'facture_introuvable';
+            // Facture déjà soldée (deux incidents sur la même échéance après représentation), annulée, ou montant de l'incident
+            // supérieur au solde dû (frais) : `enregistrer` refuserait en 409/422 et ferait échouer la résolution. Comme avant que
+            // l'incident soit relié à sa facture, l'argent entre quand même au grand livre, sans toucher à la facture.
         }
 
-        $this->encaisserSansPiece($event, $moyen, $auteur);
+        $this->encaisserSansPiece($event, $moyen, $auteur, $factureRef instanceof Uuid ? $factureRef : null, $fallbackReason);
     }
 
-    /** Chemin n°2 : l'argent est rentré, mais aucune pièce ne le porte. */
-    private function encaisserSansPiece(IncidentImpayeResoluEvent $event, string $codeMoyen, Utilisateur $auteur): void
+    /**
+     * La facture attend-elle encore ce règlement, et son solde le couvre-t-il ?
+     *
+     * Lu en base (pas la collection du Facture, périmée) mais SANS verrou : ce listener tourne hors transaction, rien à verrouiller.
+     * `enregistrer` rejoue ces gardes sous le verrou de la facture : un règlement concurrent entre les deux fait refuser
+     * `enregistrer` (409/422), jamais un double règlement. Seule cette course reste possible, et elle échoue fermé.
+     */
+    private function peutEtreSoldee(Facture $facture, int $montantCentimes): bool
+    {
+        $ligne = $this->em->getConnection()->fetchAssociative(
+            'SELECT f.statut, ROUND(f.total_ttc * 100) - ROUND(COALESCE((SELECT SUM(r.montant) FROM facturation_reglement r WHERE r.facture_id = f.id), 0) * 100) AS solde'
+            . ' FROM facturation_facture f WHERE f.id = ?',
+            [$facture->getId()->toBinary()],
+        );
+
+        return false !== $ligne
+            && \in_array($ligne['statut'], [StatutFacture::EnAttentePaiement->value, StatutFacture::PartiellementReglee->value], true)
+            && $montantCentimes <= (int) $ligne['solde'];
+    }
+
+    /**
+     * Chemin n°2 : l'argent est rentré, mais aucune pièce ne le porte.
+     *
+     * ⚠ SUR UN INCIDENT RELIÉ À UNE FACTURE, CE REPLI SE DIT (`sepa.encaissement_sans_piece`, avec l'identifiant de la facture) :
+     * l'argent entre au grand livre sans toucher à la facture, qui reste due. Si l'exploitant la règle ensuite, le même argent
+     * est compté deux fois. Sans trace, personne ne verrait qu'un encaissement est resté hors facture.
+     */
+    private function encaisserSansPiece(IncidentImpayeResoluEvent $event, string $codeMoyen, Utilisateur $auteur, ?Uuid $factureRef = null, ?string $motif = null): void
     {
         $incident = $event->incident;
         $etablissement = $incident->getEtablissement();
@@ -115,6 +149,14 @@ final class SettleInvoiceOnIncidentResolvedListener
             counterpartyType: $incident->getTypeRedevable(),
             counterpartyId: $contrepartieId,
         );
+        if (null !== $factureRef) {
+            $this->audit->enregistrer('sepa.encaissement_sans_piece', 'Facture', $factureRef->toRfc4122(), $etablissement->getId())
+                ->setValeurApres(array_filter([
+                    'motif' => $motif,
+                    'incident' => $incident->getId()->toRfc4122(),
+                    'montantCentimes' => $event->montantCentimes,
+                ], static fn (mixed $v): bool => null !== $v));
+        }
         $this->em->flush();
     }
 }

@@ -22,7 +22,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
  * `App\Sport\Service\MoteurAntiImpayesHandler`), réutilisable par toute activité à abonnement (Sport,
  * Piscine en régie, futures). Pilotée par `PolitiqueRecouvrement.momentRefusAcces` : l'accès n'est
  * refusé qu'aux points où le paramètre l'exige — la simple création d'un `IncidentImpaye` ne propage
- * rien par défaut (politique par défaut `apres_representation_echouee`). Aucune référence à une
+ * rien si le réglage attend (`apres_representation_echouee`) ; le défaut d'un établissement sans politique est `apres_1er_echec` (D142). Aucune référence à une
  * verticale (fitness ou autre) : le contrat en cause est désigné par `typeRedevable`/`referenceRedevable`
  * et résolu via `RedevableRegistry` ; les conséquences métier propres à la verticale (statut du contrat,
  * comptabilité) sont notifiées par événements (`IncidentImpayeDetecteEvent`/`IncidentImpayeResoluEvent`).

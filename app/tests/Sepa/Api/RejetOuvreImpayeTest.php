@@ -7,7 +7,7 @@ namespace App\Tests\Sepa\Api;
 use App\Recouvrement\Entity\IncidentImpaye;
 use App\Sepa\Entity\LigneRemiseSepa;
 use App\Sepa\Entity\MandatSepa;
-use App\Sepa\State\DeclarerRejetSepaProcessor;
+use App\Crm\Recouvrement\ClientDebtorName;
 use App\Tests\Sepa\SepaApiTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -55,7 +55,7 @@ final class RejetOuvreImpayeTest extends SepaApiTestCase
             $incident->getReferenceRedevable(),
             'le redevable est le client porteur du mandat',
         );
-        self::assertSame(DeclarerRejetSepaProcessor::TYPE_REDEVABLE_CLIENT, $incident->getTypeRedevable());
+        self::assertSame(ClientDebtorName::TYPE, $incident->getTypeRedevable());
         self::assertSame($ligne->getMontantCentimes(), $incident->getMontantCentimes());
         self::assertSame('AM04', $incident->getMotifBancaire());
         self::assertNotNull($incident->getRejetOrigine(), 'l’incident garde le rejet qui l’a causé, sinon on ne peut pas l’expliquer');
@@ -93,7 +93,7 @@ final class RejetOuvreImpayeTest extends SepaApiTestCase
             'ligne' => '/api/ligne_remise_sepas/' . $ligne->getId(),
             'codeMotif' => 'AM04',
             'libelleMotif' => 'Provision insuffisante',
-            'dateRejet' => '2026-01-15',
+            'dateRejet' => (new \DateTimeImmutable('today'))->format('Y-m-d'),
         ]]);
     }
 
@@ -108,7 +108,8 @@ final class RejetOuvreImpayeTest extends SepaApiTestCase
         $ligne = $em->getRepository(LigneRemiseSepa::class)->findOneBy(['mandat' => $mandat]);
         self::assertInstanceOf(LigneRemiseSepa::class, $ligne);
 
-        return $ligne;
+        // Étape 10 : un rejet ne s'applique qu'à une ligne partie à la banque. La ligne de démonstration sort `preparee`.
+        return $this->partirALaBanque($ligne);
     }
 
     /** @return list<IncidentImpaye> */

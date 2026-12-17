@@ -29,6 +29,8 @@ final class AntiImpayesTest extends SportApiTestCase
         [$client, $entete] = $this->adminSurA();
         $echeance = $this->premiereEcheanceAVenir();
 
+        $this->presentToBank($echeance);
+
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04', 'libelleRetour' => 'Fonds insuffisants'],
         ]);
@@ -43,7 +45,8 @@ final class AntiImpayesTest extends SportApiTestCase
         $representations = $em->getRepository(RepresentationSepa::class)->findBy(['incident' => $incident['id']]);
         self::assertCount(1, $representations, 'Une représentation est programmée automatiquement selon le calendrier.');
 
-        // Politique par défaut = apres_representation_echouee : l'accès reste actif tant que la
+        // Politique de démonstration = réglage EXPLICITE apres_representation_echouee (un établissement qui l'avait déjà, M5 n'y touche
+        // pas ; le défaut du produit est apres_1er_echec) : l'accès reste actif tant que la
         // représentation n'a pas échoué (RG-SPORT-01). L'abonnement bascule impayé immédiatement.
         $statutAcces = $this->statutAccesAbonnement($echeance->getAbonnement());
         self::assertTrue($statutAcces->isActif());
@@ -56,6 +59,8 @@ final class AntiImpayesTest extends SportApiTestCase
     {
         [$client, $entete] = $this->adminSurA();
         $echeance = $this->premiereEcheanceAVenir();
+
+        $this->presentToBank($echeance);
 
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
@@ -91,6 +96,8 @@ final class AntiImpayesTest extends SportApiTestCase
         $em->flush();
 
         $echeance = $this->premiereEcheanceAVenir();
+
+        $this->presentToBank($echeance);
 
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],

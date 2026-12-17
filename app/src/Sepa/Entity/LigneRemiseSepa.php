@@ -8,6 +8,7 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use App\Sepa\Enum\SeqTpSepa;
+use App\Sepa\Enum\SepaLineStatus;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Types\UuidType;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -21,6 +22,7 @@ use Symfony\Component\Uid\Uuid;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'sepa_ligne_remise')]
+#[ORM\Index(name: 'idx_sepa_ligne_origine_statut', columns: ['reference_origine', 'statut'])]
 #[ApiResource(
     shortName: 'LigneRemiseSepa',
     operations: [
@@ -66,6 +68,18 @@ class LigneRemiseSepa
     #[ORM\Column(length: 64, nullable: true)]
     #[Groups(['ligne_remise_sepa:read'])]
     private ?string $referenceOrigine = null;
+
+    #[ORM\Column(length: 12, enumType: SepaLineStatus::class, options: ['default' => 'preparee'])]
+    #[Groups(['ligne_remise_sepa:read'])]
+    private SepaLineStatus $statut = SepaLineStatus::Preparee;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[Groups(['ligne_remise_sepa:read'])]
+    private ?\DateTimeImmutable $confirmeeLe = null;
+
+    #[ORM\Column(type: 'datetime_immutable', nullable: true)]
+    #[Groups(['ligne_remise_sepa:read'])]
+    private ?\DateTimeImmutable $rejeteeLe = null;
 
     public function __construct()
     {
@@ -157,6 +171,42 @@ class LigneRemiseSepa
     public function setReferenceOrigine(?string $referenceOrigine): self
     {
         $this->referenceOrigine = $referenceOrigine;
+
+        return $this;
+    }
+
+    public function getStatut(): SepaLineStatus
+    {
+        return $this->statut;
+    }
+
+    public function setStatut(SepaLineStatus $statut): self
+    {
+        $this->statut = $statut;
+
+        return $this;
+    }
+
+    public function getConfirmeeLe(): ?\DateTimeImmutable
+    {
+        return $this->confirmeeLe;
+    }
+
+    public function setConfirmeeLe(?\DateTimeImmutable $confirmeeLe): self
+    {
+        $this->confirmeeLe = $confirmeeLe;
+
+        return $this;
+    }
+
+    public function getRejeteeLe(): ?\DateTimeImmutable
+    {
+        return $this->rejeteeLe;
+    }
+
+    public function setRejeteeLe(?\DateTimeImmutable $rejeteeLe): self
+    {
+        $this->rejeteeLe = $rejeteeLe;
 
         return $this;
     }
