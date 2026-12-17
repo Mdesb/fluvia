@@ -30,6 +30,7 @@ final class ResolutionImpayeTest extends SportApiTestCase
 
         // Rejet + échec de représentation → accès coupé (chemin générique déjà couvert par
         // App\Tests\Recouvrement\Api\MoteurRecouvrementTest).
+        $this->presentToBank($echeance);
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
         ]);
@@ -78,6 +79,8 @@ final class ResolutionImpayeTest extends SportApiTestCase
         $em = static::getContainer()->get('doctrine')->getManager();
         $abonnement = $this->abonnementDemo();
         $echeance = $em->getRepository(EcheanceSepa::class)->findOneBy(['abonnement' => $abonnement], ['dateProgrammee' => 'ASC']);
+
+        $this->presentToBank($echeance);
 
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],

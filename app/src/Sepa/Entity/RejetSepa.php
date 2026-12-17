@@ -15,9 +15,9 @@ use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Retour SEPA (rejet) générique, rattaché à une `LigneRemiseSepa` (plan §2/§4/§6). Aucun parser
- * pain.002 réel n'existe (§9 du plan) : alimenté pour l'instant par une saisie/simulation manuelle
- * (`POST /sepa/rejets`) en attendant le retour bancaire réel (`RetourSepaInterface`).
+ * Retour SEPA (rejet) générique, rattaché à une `LigneRemiseSepa` (plan §2/§4/§6). Alimenté par la
+ * saisie manuelle (`POST /sepa/rejets`), la simulation Sport et, à terme, l'import des fichiers de retour : tous passent
+ * par `RejectionApplier` (une seule voie, étape 10 du plan sepa-raccordement-bancaire).
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'sepa_rejet')]
@@ -28,6 +28,10 @@ use Symfony\Component\Uid\Uuid;
         new Get(security: "is_granted('PERM', 'sepa.lire') or is_granted('PERM', 'compta.lire')"),
         new Post(
             security: "is_granted('PERM', 'sepa.declarer_rejet')",
+            // Le corps n'est PAS désérialisé par API Platform : la ligne s'y résoudrait par IRI à travers l'extension de périmètre, et
+            // une ligne d'un autre établissement rendrait un 400 « Item not found » avant tout contrôle. Le processeur lit le corps
+            // lui-même (`LecteurCorps`), résout la ligne par identifiant et recalcule l'autorité contre l'établissement de la LIGNE : 404.
+            deserialize: false,
             processor: DeclarerRejetSepaProcessor::class,
         ),
     ],
@@ -88,10 +92,18 @@ class RejetSepa
      * Relu plus tard (GET), il rend `null` — « on ne sait pas », ce qui est exact : le lien
      * durable est porté par `IncidentImpaye::$rejetOrigine`, dans l'autre sens.
      *
-     * @var 'impaye_ouvert'|'impaye_deja_ouvert'|'redevable_non_resolu'|null
+     * @var 'impaye_ouvert'|'impaye_deja_ouvert'|'redevable_non_resolu'|'deja_applique'|null
      */
     #[Groups(['rejet_sepa:read'])]
     private ?string $suiteRecouvrement = null;
+
+    /**
+     * Avertissement de rapprochement (PERSISTÉ : relu en GET et rendu au rejeu, même sans impayé) : l'extourne de l'encaissement n'a pas été
+     * faite comme prévu (`ligne_sans_reglement_propre`, `reglement_sous_autre_reference`, `extourne_partielle`…).
+     */
+    #[ORM\Column(length: 64, nullable: true)]
+    #[Groups(['rejet_sepa:read'])]
+    private ?string $avertissement = null;
 
     public function __construct()
     {
@@ -102,6 +114,18 @@ class RejetSepa
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getAvertissement(): ?string
+    {
+        return $this->avertissement;
+    }
+
+    public function setAvertissement(?string $avertissement): self
+    {
+        $this->avertissement = $avertissement;
+
+        return $this;
     }
 
     public function getSuiteRecouvrement(): ?string

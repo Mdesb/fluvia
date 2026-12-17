@@ -265,6 +265,17 @@ class MandatSepa
         return $this;
     }
 
+    /**
+     * Une collecte confirmée est rejetée après coup : le compteur recule d'une unité (jamais sous zéro).
+     * À zéro, `SeqTpResolver` rend de nouveau FRST — la collecte réussie qui justifiait RCUR n'a pas eu lieu.
+     */
+    public function decrementerCollectesReussies(): self
+    {
+        $this->nbCollectesReussies = max(0, $this->nbCollectesReussies - 1);
+
+        return $this;
+    }
+
     public function getClient(): ?Client
     {
         return $this->client;

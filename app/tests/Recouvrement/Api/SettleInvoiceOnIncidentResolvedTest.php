@@ -108,6 +108,7 @@ final class SettleInvoiceOnIncidentResolvedTest extends RecouvrementApiTestCase
     {
         $echeance = $this->premiereEcheanceContratDemo();
         \assert($echeance instanceof EcheanceSepa);
+        $this->presentToBank($echeance);
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
         ]);

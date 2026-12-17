@@ -21,14 +21,17 @@ use Symfony\Component\Uid\Uuid;
  * soit la référence de transmission de la remise, à défaut son `messageId`) : c'est elle qui retrouve le règlement à compenser.
  * L'émetteur (`RejectionApplier`, étape 10 du plan) doit la calculer comme `ConfirmLinesHandler`.
  *
- * ⚠ `amountCents` EST CONTRÔLÉ : l'abonné le compare au montant du règlement qu'il compense et refuse (422) en cas d'écart,
- * sans rien écrire. `date` est INFORMATIVE : l'extourne est datée du jour du geste (D45), jamais de la date bancaire.
+ * ⚠ `amountCents` EST CONTRÔLÉ : l'abonné refuse (422, sans rien écrire) un règlement à compenser SUPÉRIEUR à ce montant ; un règlement
+ * inférieur (paiement partiel avant le prélèvement : la collecte règle le solde dû) est compensé en entier. `date` est INFORMATIVE : l'extourne est datée du jour du geste (D45), jamais de la date bancaire.
  *
  * ⚠ L'ÉVÉNEMENT SE VALIDE LUI-MÊME : références non vides de 64 caractères au plus (largeur des colonnes), `endToEndId` nul ou de
  * 35 caractères au plus dans le jeu SEPA. Rien de non validé n'entre dans un libellé scellé. Sinon `\InvalidArgumentException`.
  */
 final class InstalmentDebitRejectedEvent
 {
+    /** Ce que l'abonné a constaté et que l'émetteur doit rendre VISIBLE (ex. `reglement_sous_autre_reference`). */
+    private ?string $reversalNote = null;
+
     /** Jeu de caractères SEPA des identifiants de bout en bout (35 au plus). */
     public const END_TO_END_PATTERN = "/^[A-Za-z0-9+?\\/:().,' -]{1,35}\$/D";
 
@@ -51,5 +54,16 @@ final class InstalmentDebitRejectedEvent
         if ($amountCents <= 0) {
             throw new \InvalidArgumentException('« amountCents » doit être strictement positif.');
         }
+    }
+
+    /** Appelé par l'abonné : l'extourne n'a pas été faite comme prévu ; l'émetteur le remonte à l'exploitant. */
+    public function reportNote(string $note): void
+    {
+        $this->reversalNote = $note;
+    }
+
+    public function reversalNote(): ?string
+    {
+        return $this->reversalNote;
     }
 }

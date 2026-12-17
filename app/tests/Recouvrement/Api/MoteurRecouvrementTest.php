@@ -29,13 +29,15 @@ final class MoteurRecouvrementTest extends RecouvrementApiTestCase
         [$client, $entete] = $this->adminSurA();
         $echeance = $this->premiereEcheanceContratDemo();
 
+        $this->presentToBank($echeance);
+
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04', 'libelleRetour' => 'Fonds insuffisants'],
         ]);
         self::assertResponseIsSuccessful();
         $incident = $client->getResponse()->toArray();
         self::assertSame('representation', $incident['statut']);
-        self::assertFalse($incident['accesBloque'], 'Politique par défaut = apres_representation_echouee : accès non bloqué avant échec.');
+        self::assertFalse($incident['accesBloque'], 'Politique de démonstration (réglage explicite apres_representation_echouee, comme un établissement qui l\'avait déjà) : accès non bloqué avant échec. Le défaut du produit, lui, est apres_1er_echec (RejectionApplierTest).');
 
         /** @var EntityManagerInterface $em */
         $em = static::getContainer()->get('doctrine')->getManager();
@@ -74,6 +76,7 @@ final class MoteurRecouvrementTest extends RecouvrementApiTestCase
         $em->flush();
 
         $echeance = $this->premiereEcheanceContratDemo();
+        $this->presentToBank($echeance);
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
         ]);
@@ -203,6 +206,7 @@ final class MoteurRecouvrementTest extends RecouvrementApiTestCase
         // Deux rejets, deux représentations échouées : deux dossiers bloquants sur LE MÊME client.
         $ids = [];
         foreach ($echeances as $echeance) {
+            $this->presentToBank($echeance);
             $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
                 'json' => ['codeRetour' => 'AM04'],
             ]);
@@ -282,6 +286,7 @@ final class MoteurRecouvrementTest extends RecouvrementApiTestCase
 
         $ids = [];
         foreach ($echeances as $echeance) {
+            $this->presentToBank($echeance);
             $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
                 'json' => ['codeRetour' => 'AM04'],
             ]);
@@ -470,6 +475,7 @@ final class MoteurRecouvrementTest extends RecouvrementApiTestCase
     private function creerIncident(\ApiPlatform\Symfony\Bundle\Test\Client $client, array $entete): string
     {
         $echeance = $this->premiereEcheanceContratDemo();
+        $this->presentToBank($echeance);
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
         ]);

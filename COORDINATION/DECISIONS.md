@@ -4079,3 +4079,22 @@ laissée en attente pendant l'extinction part au premier passage après le rallu
 **Alternatives écartées.** Un avoir pour défaire l'encaissement (annule la vente, pas l'encaissement). Une confirmation automatique par délai (écrit une recette non vue). Écraser en bloc les politiques de recouvrement existantes (on ne distingue pas « choisi » de « défaut »).
 
 **Comment on le voit tenir.** Aucune écriture d'encaissement avant la confirmation (test de non-régression de l'étape 5) ; le rejet d'une ligne confirmée laisse une facture rouverte, deux règlements de somme nulle et une extourne liée (test de l'étape 9) ; garde-fou n°46.
+
+## D142 — Défaut de recouvrement : coupure d'accès au 1er rejet (`apres_1er_echec`), sans toucher aux réglages existants
+
+**Décidé par Maxime le 15/12/2026 (Q-C du plan de `features/sepa-raccordement-bancaire`, tracé à D141) ; livré par la branche `feature/sepa-raccordement-bancaire`, étape 10 (migration M5).**
+
+**Ce qui est décidé.**
+- Le défaut de `PolitiqueRecouvrement.momentRefusAcces` devient `apres_1er_echec` : l'accès est coupé dès le premier rejet bancaire. Il vaut pour un établissement **sans politique** et pour toute politique créée après M5 sans réglage explicite.
+- **M5 ne modifie aucune ligne `recouvrement_politique` existante** (aucun `UPDATE`) : un établissement qui a déjà un réglage, explicite ou hérité de l'ancien défaut `apres_representation_echouee`, le garde. `apres_representation_echouee` et `apres_n_representations_echouees` restent des réglages explicites, respectés.
+
+**Pourquoi.** Avec un vrai prélèvement, un rejet est un fait bancaire : l'adhérent a reçu un service non payé. Attendre l'échec d'une représentation n'est pas un défaut sûr. En revanche, on ne distingue pas « choisi » de « hérité du défaut » dans les lignes existantes : les réécrire changerait qui perd l'accès, et quand, sans que l'exploitant l'ait décidé.
+
+**Contreparties acceptées.**
+- Un établissement qui a une politique héritée de l'ancien défaut garde l'attente avant coupure, sans le savoir ; il faut le lui dire (question Q-F de D141).
+- Un établissement sans politique voit désormais l'accès coupé au 1er rejet, y compris pour une cause temporaire (provision insuffisante).
+- Les écrans qui affichent un défaut codé en dur (`Sport.jsx`, `ImpayesRecouvrement.jsx`) restent périmés jusqu'à l'étape 17.
+
+**Alternatives écartées.** Réécrire toutes les politiques existantes (volontés des exploitants écrasées). Garder `apres_representation_echouee` par défaut (un rejet réel resterait ouvert plusieurs jours).
+
+**Comment on le voit tenir.** `RejectionApplierTest` (sans politique : accès coupé au 1er rejet ; réglage explicite respecté) et `RecoveryPolicyDefaultMigrationTest` (M5 ne touche pas une ligne préexistante).

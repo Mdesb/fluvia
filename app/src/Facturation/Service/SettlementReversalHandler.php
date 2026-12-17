@@ -41,9 +41,14 @@ use Symfony\Component\Uid\Uuid;
  * le résultat DIT pourquoi (jamais un silence qui consommerait le rejet) :
  *  - `deja_compense` : un règlement de cette référence est déjà compensé (rejeu) ;
  *  - `aucun_reglement_a_compenser` : la facture ne porte aucun règlement de prélèvement non compensé (ligne jamais encaissée) ;
- *  - mais si la facture porte un règlement de prélèvement non compensé SOUS UNE AUTRE RÉFÉRENCE : 409, échec fermé (le rejet
- *    est défait et se rejoue une fois la référence corrigée), sinon la trésorerie resterait surévaluée sans trace.
- * Le montant du rejet doit égaler celui du règlement (422). Un encaissement déjà extourné hors SEPA
+ *  - `autre_reference_non_compensee` : aucun règlement sous cette référence, mais la facture porte un règlement de prélèvement
+ *    non compensé SOUS UNE AUTRE RÉFÉRENCE (cas réel : une ligne confirmée alors que la facture était déjà payée par une autre
+ *    remise n'a produit aucun règlement). Ce n'est plus un 409 : il bloquait en boucle un rejet légitime. Le rejet s'applique,
+ *    l'émetteur trace le motif (`sepa.extourne_non_appliquee`) et l'exploitant règle l'autre prélèvement à la main.
+ * Le règlement ne peut pas dépasser le montant du rejet (422) : la collecte pose le SOLDE dû, qui est INFÉRIEUR au montant de la
+ * ligne quand la facture avait reçu un paiement partiel avant le prélèvement ; on compense alors exactement ce que la collecte a
+ * réglé, pas la ligne entière. Un règlement SUPÉRIEUR au prélèvement rejeté est incohérent : refusé, à reprendre à la main
+ * (`POST /compta/ecritures/{id}/extourne`, puis rejouer). Un encaissement déjà extourné hors SEPA
  * (`POST /compta/ecritures/{id}/extourne`) reçoit son règlement négatif rattaché à CETTE extourne, sans seconde extourne.
  *
  * ── VERROU ET TRANSACTION (calqués sur {@see ReglementFactureHandler}) ──────────────────────────
@@ -70,13 +75,12 @@ final class SettlementReversalHandler
     /**
      * @param Uuid                         $expectedEstablishmentId établissement de l'appelant : une facture d'un autre est refusée (409) AVANT tout verrou
      * @param string                       $reference               référence du règlement à compenser (celle posée à la confirmation)
-     * @param int                          $amountCents             montant du prélèvement rejeté : doit égaler celui du règlement retenu (422)
+     * @param int                          $amountCents             montant du prélèvement rejeté : le règlement retenu ne peut pas le dépasser (422)
      * @param Utilisateur|\Closure():Utilisateur $author            auteur du règlement négatif ; une fermeture n'est appelée que s'il y a un règlement à compenser
      * @param string|null                  $endToEndId              identifiant de bout en bout (jeu SEPA, 35 au plus), seule donnée libre d'un libellé scellé
      *
-     * @throws ConflictHttpException             facture d'un autre établissement ; aucun règlement de cette référence alors que la facture
-     *                                           porte un règlement de prélèvement non compensé (échec fermé : le rejet se rejoue une fois corrigé)
-     * @throws UnprocessableEntityHttpException montant du rejet différent de celui du règlement
+     * @throws ConflictHttpException             facture d'un autre établissement
+     * @throws UnprocessableEntityHttpException règlement à compenser supérieur au montant du rejet (un règlement inférieur est compensé en entier)
      * @throws \InvalidArgumentException        `$endToEndId` hors du jeu SEPA
      */
     public function reverse(Facture $invoice, Uuid $expectedEstablishmentId, string $reference, int $amountCents, Utilisateur|\Closure $author, ?string $endToEndId = null): SettlementReversalResult
@@ -147,27 +151,18 @@ final class SettlementReversalHandler
                 'SELECT 1 FROM facturation_reglement p WHERE p.facture_id = ? AND p.moyen = ? AND p.montant > 0 AND ' . $uncompensated . ' LIMIT 1 FOR UPDATE',
                 [$invoiceId, self::METHOD],
             )) {
-                throw new ConflictHttpException('Extourne impossible : aucun règlement de prélèvement de cette référence, mais la facture porte un règlement de prélèvement non compensé. Vérifiez la référence du rejet et rejouez-le.');
+                return SettlementReversalResult::skipped(SettlementReversalResult::OTHER_REFERENCE_UNCOMPENSATED);
             }
 
             return SettlementReversalResult::skipped(SettlementReversalResult::NO_SETTLEMENT);
         }
 
         $settlementCents = (int) round(((float) $row['montant']) * 100);
-        if ($settlementCents !== $amountCents) {
-            throw new UnprocessableEntityHttpException('Extourne impossible : le montant du rejet diffère de celui du règlement à compenser.');
-        }
-
         $settlement = $this->em->find(ReglementFacture::class, Uuid::fromBinary($row['id']));
         $entry = $settlement?->getEcritureEncaissement();
         if (null === $settlement || null === $entry) {
             throw new UnprocessableEntityHttpException('Extourne impossible : le règlement à compenser n\'a pas d\'écriture d\'encaissement.');
         }
-
-        // Le profil qui a écrit l'encaissement (`ReglementFactureHandler`) : celui de la facture, à défaut celui de l'établissement.
-        $profile = $invoice->getProfilExploitant() ?? $this->accounts->profilPour($establishment);
-        $now = new \DateTimeImmutable();
-        $label = mb_substr('Rejet SEPA ' . ($endToEndId ?? '') . ' facture ' . ($invoice->getNumero() ?? ''), 0, 255);
 
         // L'encaissement a pu être extourné HORS SEPA (POST /compta/ecritures/{id}/extourne) : on rattache le règlement négatif à
         // CETTE extourne (lecture verrouillante, dernier état validé), sans en créer une seconde.
@@ -176,6 +171,19 @@ final class SettlementReversalHandler
             [$entry->getId()->toBinary()],
         );
         $reused = false !== $existingId;
+
+        // La collecte règle le SOLDE dû (inférieur à la ligne si la facture avait un paiement partiel) : on compense ce règlement
+        // en entier. Un règlement supérieur au prélèvement rejeté ne s'explique pas : on n'écrit rien (reprise manuelle) — sauf si
+        // l'encaissement est DÉJÀ extourné à la main : il ne reste alors qu'à rattacher le règlement négatif, le montant ne risque plus rien.
+        if (!$reused && $settlementCents > $amountCents) {
+            throw new UnprocessableEntityHttpException('Extourne impossible : le règlement à compenser dépasse le montant du prélèvement rejeté. Extournez l\'encaissement à la main (écriture comptable) puis rejouez le rejet.');
+        }
+
+        // Le profil qui a écrit l'encaissement (`ReglementFactureHandler`) : celui de la facture, à défaut celui de l'établissement.
+        $profile = $invoice->getProfilExploitant() ?? $this->accounts->profilPour($establishment);
+        $now = new \DateTimeImmutable();
+        $label = mb_substr('Rejet SEPA ' . ($endToEndId ?? '') . ' facture ' . ($invoice->getNumero() ?? ''), 0, 255);
+
         if ($reused) {
             $reversalEntry = $this->em->find(EcritureComptable::class, Uuid::fromBinary($existingId));
             if (null === $reversalEntry || true !== $reversalEntry->getProfilExploitant()?->getId()->equals($profile->getId())) {
@@ -214,6 +222,6 @@ final class SettlementReversalHandler
         // Un seul flush : écriture d'extourne, règlement négatif et statut partent ensemble.
         $this->em->flush();
 
-        return SettlementReversalResult::reversed($negative, $reused);
+        return SettlementReversalResult::reversed($negative, $reused, $settlementCents, $settlement->getId()->toRfc4122());
     }
 }

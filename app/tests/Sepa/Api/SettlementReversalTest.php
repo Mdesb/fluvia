@@ -132,32 +132,31 @@ final class SettlementReversalTest extends BatchScenarioTestCase
         self::assertSame([], $this->anomaliesDeChaine());
     }
 
-    public function testUneMauvaiseReferenceAlorsQuUnReglementNonCompenseExisteEchoueFermeSansRienEcrire(): void
+    /**
+     * Étape 10, point (b) : une référence qui ne retrouve aucun règlement alors que la facture porte un prélèvement non compensé
+     * d'une AUTRE remise ne bloque plus en 409 (échec fermé en boucle d'un rejet légitime). Rien n'est écrit, et le cas se DIT.
+     */
+    public function testUneAutreReferenceNonCompenseeNeBloquePasLeRejetEtSeTrace(): void
     {
         [$factures, $reference, $idA] = $this->remiseConfirmee();
         [$f, $g] = $factures;
         $reglements = $this->compterReglements();
         $extournes = $this->compterExtournes();
 
-        try {
-            $this->rejeter($f, 'AUTRE-REMISE', $idA);
-            self::fail('un rejet qui ne retrouve pas son règlement ne doit pas être consommé en silence (trésorerie surévaluée)');
-        } catch (ConflictHttpException) {
-        }
-        // Même échec fermé quand le règlement n'a AUCUNE référence.
+        $this->rejeter($f, 'AUTRE-REMISE', $idA); // ne lève pas
+        // Même traitement quand le règlement n'a AUCUNE référence.
         $this->em()->getConnection()->executeStatement('UPDATE facturation_reglement SET reference = NULL WHERE facture_id = ?', [Uuid::fromString($g)->toBinary()]);
         $this->em()->clear();
-        try {
-            $this->rejeter($g, $reference, $idA);
-            self::fail('référence nulle : même refus');
-        } catch (ConflictHttpException) {
-        }
+        $this->rejeter($g, $reference, $idA);
 
         $this->em()->clear();
-        self::assertSame($reglements, $this->compterReglements());
+        self::assertSame($reglements, $this->compterReglements(), 'rien à compenser pour cette référence : aucun règlement posé');
         self::assertSame($extournes, $this->compterExtournes());
         foreach ([$f, $g] as $x) {
             self::assertSame(StatutFacture::Payee, $this->em()->getRepository(Facture::class)->find($x)->getStatut());
+            $audit = $this->auditCible('sepa.extourne_non_appliquee', $x);
+            self::assertNotNull($audit, 'le rejet consommé sans extourne se voit dans l\'audit');
+            self::assertSame('reglement_sous_autre_reference', $audit['motif'], 'sans audit de confirmation de cette référence : le cas dangereux, pas le légitime');
         }
     }
 
@@ -293,6 +292,12 @@ final class SettlementReversalTest extends BatchScenarioTestCase
         $this->resoudre($second, 'VIR-2'); // ne lève pas : 409 sans la garde
         self::assertSame($reglements, $this->compterReglements(), 'aucun règlement de plus sur la facture soldée');
         self::assertSame($encaissements + 2, $this->compterEncaissements(), 'l\'argent entre quand même au grand livre');
+        // (c) Le repli est tracé, avec la facture : l'exploitant voit l'argent entré hors facture (double comptage si elle est réglée ensuite).
+        $trace = $this->auditCible('sepa.encaissement_sans_piece', $f);
+        self::assertNotNull($trace, 'le repli sur « encaisser sans pièce » se dit');
+        self::assertSame('facture_non_soldable', $trace['motif']);
+        self::assertSame($second->getId()->toRfc4122(), $trace['incident']);
+        self::assertSame(1, (int) $this->em()->getConnection()->fetchOne("SELECT COUNT(*) FROM audit_entree WHERE action = 'sepa.encaissement_sans_piece'"), 'le règlement normal du premier incident ne laisse aucune trace de repli');
 
         // (2) Montant de l'incident supérieur au solde dû (frais de rejet) : 422 sans la garde.
         $gros = $this->ouvrirIncident($g, $idA, $ttc + 500);
@@ -301,6 +306,7 @@ final class SettlementReversalTest extends BatchScenarioTestCase
         self::assertSame($reglements, $this->compterReglements());
         self::assertSame(StatutFacture::EnAttentePaiement, $this->em()->getRepository(Facture::class)->find($g)->getStatut(), 'facture inchangée');
         self::assertSame($encaissements + 3, $this->compterEncaissements());
+        self::assertNotNull($this->auditCible('sepa.encaissement_sans_piece', $g), 'même trace pour un montant au-dessus du solde');
     }
 
     public function testDeuxCyclesRejetRegularisationEtUneFactureAvecPlusieursReglements(): void

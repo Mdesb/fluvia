@@ -21,6 +21,7 @@ final class TableauBordTest extends RecouvrementApiTestCase
         $echeance = $this->premiereEcheanceContratDemo();
 
         // Rejet → échec de représentation → recouvrement + accès bloqué.
+        $this->presentToBank($echeance);
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
         ]);

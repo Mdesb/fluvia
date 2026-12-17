@@ -147,7 +147,7 @@ final class SettleInstallmentInvoiceOnCollecteListener
     {
         // `cibleId` tient dans sa colonne (64) quelle que soit la référence reçue.
         $entree = $this->journal->enregistrer('sepa.encaissement_non_solde', $cibleType, mb_substr($cibleId, 0, 64), $event->etablissementId);
-        $entree->setValeurApres(array_filter(['motif' => $motif, 'detail' => $detail], static fn (?string $v): bool => null !== $v));
+        $entree->setValeurApres(array_filter(['motif' => $motif, 'detail' => $detail, 'reference' => $event->referenceTransmission], static fn (?string $v): bool => null !== $v));
     }
 
     private function auteurSysteme(): Utilisateur

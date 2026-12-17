@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Facturation\EventListener;
 
+use App\Audit\Entity\EntreeAudit;
 use App\Audit\Service\JournalAudit;
 use App\Facturation\Entity\Facture;
 use App\Facturation\Entity\InstallmentInvoice;
 use App\Facturation\Service\SettlementReversalHandler;
+use App\Facturation\Service\SettlementReversalResult;
 use App\Securite\Entity\Utilisateur;
 use App\Securite\Enum\StatutUtilisateur;
 use App\Sepa\Event\InstalmentDebitRejectedEvent;
@@ -76,11 +78,46 @@ final class ReverseInstalmentSettlementOnDebitRejectedListener
             $event->endToEndId,
         );
         if (null !== $result->skipReason) {
-            // Rien n'a été compensé : ça se dit (jamais un rejet consommé en silence).
-            $this->notApplied($event, $result->skipReason, 'Facture', (string) $invoice->getId());
-        } elseif ($result->reusedExistingReversal) {
-            $this->notApplied($event, 'extourne_existante', 'Facture', (string) $invoice->getId(), 'sepa.extourne_reprise');
+            $reason = $result->skipReason;
+            if (SettlementReversalResult::OTHER_REFERENCE_UNCOMPENSATED === $reason) {
+                // Deux cas OPPOSÉS sous un même constat. Légitime : la confirmation de CETTE remise n'a produit aucun règlement
+                // (facture déjà payée, audit `facture_non_soldable_payee` de cette référence). Dangereux : un règlement de cette
+                // ligne existe peut-être, rangé sous une autre référence (divergence à vérifier à la main).
+                $reason = $this->confirmedWithoutOwnSettlement($invoice, $event) ? 'ligne_sans_reglement_propre' : 'reglement_sous_autre_reference';
+            }
+            // Rien n'a été compensé : ça se dit (jamais un rejet consommé en silence), à l'audit ET à l'émetteur.
+            $this->notApplied($event, $reason, 'Facture', (string) $invoice->getId());
+            $event->reportNote($reason);
+        } else {
+            if ($result->reusedExistingReversal) {
+                $this->notApplied($event, 'extourne_existante', 'Facture', (string) $invoice->getId(), 'sepa.extourne_reprise');
+            }
+            if (null !== $result->settlementCents && $result->settlementCents !== $event->amountCents) {
+                // Paiement partiel avant le prélèvement : on a compensé ce que la collecte avait réglé, pas la ligne entière.
+                $entry = $this->audit->enregistrer('sepa.extourne_partielle', 'Facture', (string) $invoice->getId(), $event->establishmentId);
+                $entry->setValeurApres([
+                    'reglement' => $result->settlementId,
+                    'montantLigneCentimes' => $event->amountCents,
+                    'montantCompenseCentimes' => $result->settlementCents,
+                ]);
+                $event->reportNote('extourne_partielle');
+            }
         }
+    }
+
+    /** La confirmation de la remise de cette référence a-t-elle laissé cette facture sans règlement (déjà payée) ? */
+    private function confirmedWithoutOwnSettlement(Facture $invoice, InstalmentDebitRejectedEvent $event): bool
+    {
+        foreach ($this->em->getRepository(EntreeAudit::class)->findBy(['action' => 'sepa.encaissement_non_solde', 'cibleId' => (string) $invoice->getId()]) as $entry) {
+            $detail = $entry->getValeurApres() ?? [];
+            if (true === $entry->getEtablissement()?->equals($event->establishmentId)
+                && 'facture_non_soldable_payee' === ($detail['motif'] ?? null)
+                && $event->transmissionReference === ($detail['reference'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Trace dans l'établissement de l'événement. Ne flushe pas : l'émetteur (transaction du rejet) le fait. */

@@ -32,6 +32,8 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 abstract class SportApiTestCase extends ApiTestCase
 {
+    use \App\Tests\Sepa\Support\PresentsInstalments;
+
     protected static ?bool $alwaysBootKernel = true;
 
     protected function setUp(): void

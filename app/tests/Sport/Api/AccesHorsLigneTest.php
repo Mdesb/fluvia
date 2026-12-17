@@ -97,6 +97,8 @@ final class AccesHorsLigneTest extends SportApiTestCase
         $abonnement = $this->abonnementDemo();
         $echeance = $em->getRepository(\App\Membership\Entity\EcheanceSepa::class)->findOneBy(['abonnement' => $abonnement], ['dateProgrammee' => 'ASC']);
 
+        $this->presentToBank($echeance);
+
         $client->request('POST', '/api/sport/echeances/' . $echeance->getId() . '/simuler-rejet', $entete + [
             'json' => ['codeRetour' => 'AM04'],
         ]);

@@ -49,6 +49,21 @@ abstract class SepaApiTestCase extends ApiTestCase
         self::ensureKernelShutdown();
     }
 
+    /**
+     * Fait « partir » une ligne de la remise de démonstration (étape 10 : un rejet ne s'applique qu'à une ligne transmise ou
+     * confirmée) : la ligne prend le statut voulu, sa remise `transmise` (ou `confirmee`).
+     */
+    protected function partirALaBanque(\App\Sepa\Entity\LigneRemiseSepa $ligne, \App\Sepa\Enum\SepaLineStatus $statut = \App\Sepa\Enum\SepaLineStatus::Transmise): \App\Sepa\Entity\LigneRemiseSepa
+    {
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get('doctrine')->getManager();
+        $ligne->setStatut($statut);
+        $ligne->getRemise()?->setStatut(\App\Sepa\Enum\SepaLineStatus::Confirmee === $statut ? \App\Sepa\Enum\StatutRemiseSepa::Confirmee : \App\Sepa\Enum\StatutRemiseSepa::Transmise);
+        $em->flush();
+
+        return $ligne;
+    }
+
     protected function jeton(Client $client, string $email, string $motDePasse): string
     {
         return $client->request('POST', '/auth', [
